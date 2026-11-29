@@ -1,144 +1,158 @@
-//! The baseline schema (#45): a database made from it has exactly the
-//! schema the numbered migrations v1 to v23 built.
+//! The baseline schema (#45): a new database is made from it, with its
+//! fingerprint, and a database made from another baseline, or by the
+//! numbered migrations of earlier pre-releases, is refused with nothing in
+//! it changed.
 
-use matters_core::storage::schema::BASELINE;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use matters_core::storage::schema::{fingerprint, BASELINE_VERSION};
+use matters_core::{Database, MattersError, Task};
 use rusqlite::Connection;
 
-/// SQL text without comments, quotes or layout, so two spellings of one
-/// statement compare equal.
-fn normalised(sql: &str) -> String {
-    let text: String = sql
-        .lines()
-        .map(|line| line.split("--").next().unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace('"', "");
-    let mut out = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    for p in ["(", ")", ","] {
-        out = out
-            .replace(&format!(" {p}"), p)
-            .replace(&format!("{p} "), p);
-    }
-    out
-}
-
-/// Everything SQLite holds of `conn`'s schema, in a stable order: each
-/// object's statement, and each table's columns, foreign keys and indexes
-/// (automatic ones included) as the pragmas report them.
-fn schema_of(conn: &Connection, skip: &[&str]) -> Vec<String> {
-    let mut out = Vec::new();
-    let objects: Vec<(String, String, String, Option<String>)> = {
-        let mut stmt = conn
-            .prepare("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name")
-            .unwrap();
-        let rows = stmt
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-            .unwrap();
-        rows.map(Result::unwrap).collect()
-    };
-    for (kind, name, table, sql) in &objects {
-        if skip.contains(&table.as_str()) {
-            continue;
-        }
-        out.push(format!(
-            "{kind} {name} on {table}: {}",
-            sql.as_deref().map(normalised).unwrap_or_default()
-        ));
-        if kind != "table" {
-            continue;
-        }
-        let pragma = |q: &str, out: &mut Vec<String>| {
-            let mut stmt = conn.prepare(q).unwrap();
-            let n = stmt.column_count();
-            let rows = stmt
-                .query_map([], |r| {
-                    (0..n)
-                        .map(|i| {
-                            r.get::<_, rusqlite::types::Value>(i)
-                                .map(|v| format!("{v:?}"))
-                        })
-                        .collect::<rusqlite::Result<Vec<_>>>()
-                })
-                .unwrap();
-            for row in rows {
-                out.push(format!("  {q}: {}", row.unwrap().join(" ")));
-            }
-        };
-        pragma(&format!("PRAGMA table_xinfo('{name}')"), &mut out);
-        pragma(&format!("PRAGMA foreign_key_list('{name}')"), &mut out);
-        let indexes: Vec<String> = {
-            let mut stmt = conn
-                .prepare(&format!(
-                    "SELECT name FROM pragma_index_list('{name}') ORDER BY name"
-                ))
-                .unwrap();
-            let rows = stmt.query_map([], |r| r.get(0)).unwrap();
-            rows.map(Result::unwrap).collect()
-        };
-        pragma(
-            &format!("SELECT name, \"unique\", origin, partial FROM pragma_index_list('{name}') ORDER BY name"),
-            &mut out,
-        );
-        for index in indexes {
-            pragma(&format!("PRAGMA index_xinfo('{index}')"), &mut out);
-        }
-    }
-    out
-}
-
-/// How many rows each table holds, but `skip`.
-fn rows_of(conn: &Connection, skip: &[&str]) -> Vec<(String, i64)> {
-    let tables: Vec<String> = {
-        let mut stmt = conn
-            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
-            .unwrap();
-        let rows = stmt.query_map([], |r| r.get(0)).unwrap();
-        rows.map(Result::unwrap).collect()
-    };
-    tables
-        .into_iter()
-        .filter(|t| !skip.contains(&t.as_str()))
-        .map(|t| {
-            let n = conn
-                .query_row(&format!("SELECT COUNT(*) FROM \"{t}\""), [], |r| r.get(0))
-                .unwrap();
-            (t, n)
+/// Every file in `dir`, with its bytes.
+fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .map(|p| {
+            let bytes = std::fs::read(&p).unwrap();
+            (p, bytes)
         })
-        .collect()
+        .collect();
+    out.sort();
+    out
+}
+
+/// Opening `path` is refused as another pre-release's, and no file beside
+/// it was changed, deleted or added (a backup, say).
+fn refused_untouched(path: &Path) {
+    let dir = path.parent().unwrap();
+    let before = files(dir);
+    match Database::open(path) {
+        Err(error @ MattersError::PreReleaseSchema) => assert_eq!(
+            error.to_string(),
+            "This database was made by a different pre-release version of Matters and \
+             can't be opened. Nothing in it was changed. Move it aside to start a new one"
+        ),
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+    assert!(files(dir) == before, "nothing changed");
+}
+
+fn title(path: &Path) -> String {
+    Connection::open(path)
+        .unwrap()
+        .query_row("SELECT title FROM tasks", [], |r| r.get(0))
+        .unwrap()
 }
 
 #[test]
-fn the_baseline_is_the_schema_the_migration_chain_built() {
+fn a_new_database_is_made_from_the_baseline_and_opens_again() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("chain.db");
-    drop(matters_core::Database::open(&path).unwrap());
-    let chain = Connection::open(&path).unwrap();
-    let baseline = Connection::open_in_memory().unwrap();
-    baseline.execute_batch(BASELINE).unwrap();
-
-    // The baseline's own bookkeeping is new; the rest must match exactly.
-    let new = ["schema_baseline"];
-    let (a, b) = (schema_of(&chain, &new), schema_of(&baseline, &new));
-    for (x, y) in a.iter().zip(&b) {
-        assert_eq!(x, y);
-    }
-    assert_eq!(a.len(), b.len());
-    assert!(a.len() > 300, "{} lines compared", a.len());
-
-    // No seed rows but the chain's own version rows.
+    let path = dir.path().join("matters.db");
+    Database::open(&path)
+        .unwrap()
+        .add_task(&mut Task::new("t", "kept", 0.0))
+        .unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let stored: Vec<u8> = conn
+        .query_row("SELECT fingerprint FROM schema_baseline", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stored, fingerprint());
     let versions: Vec<i64> = {
-        let mut stmt = chain
-            .prepare("SELECT version FROM schema_migrations ORDER BY version")
+        let mut stmt = conn
+            .prepare("SELECT version FROM schema_migrations")
             .unwrap();
         let rows = stmt.query_map([], |r| r.get(0)).unwrap();
         rows.map(Result::unwrap).collect()
     };
-    assert_eq!(versions, (1..=23).collect::<Vec<_>>());
-    let rows = |c: &Connection| rows_of(c, &["schema_migrations", "schema_baseline"]);
-    assert!(
-        rows(&chain).iter().all(|(_, n)| *n == 0),
-        "{:?}",
-        rows(&chain)
-    );
-    assert_eq!(rows(&chain), rows(&baseline));
+    assert_eq!(versions, [BASELINE_VERSION]);
+    drop(conn);
+    let db = Database::open(&path).unwrap();
+    assert_eq!(db.get_task("t").unwrap().unwrap().title, "kept");
+}
+
+#[test]
+fn a_database_from_another_baseline_is_refused_and_left_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("matters.db");
+    Database::open(&path)
+        .unwrap()
+        .add_task(&mut Task::new("t", "kept", 0.0))
+        .unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE schema_baseline SET fingerprint = zeroblob(32)", [])
+        .unwrap();
+    refused_untouched(&path);
+    // Without its fingerprint row, too.
+    Connection::open(&path)
+        .unwrap()
+        .execute("DELETE FROM schema_baseline", [])
+        .unwrap();
+    refused_untouched(&path);
+    assert_eq!(title(&path), "kept");
+}
+
+#[test]
+fn a_database_from_the_numbered_migrations_of_earlier_pre_releases_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("matters.db");
+    {
+        // As those builds left it: versions 1 to 22, no fingerprint.
+        let conn = Connection::open(&path).unwrap();
+        conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))
+            .unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (
+                 version INTEGER PRIMARY KEY,
+                 applied_at INTEGER NOT NULL
+             );
+             WITH RECURSIVE v(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM v WHERE n < 22)
+             INSERT INTO schema_migrations SELECT n, 0 FROM v;
+             CREATE TABLE tasks (id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL);
+             INSERT INTO tasks VALUES ('t', 'kept');",
+        )
+        .unwrap();
+    }
+    refused_untouched(&path);
+    assert_eq!(title(&path), "kept");
+}
+
+/// Child process for the crash test: make a new database, crashing at
+/// `MATTERS_CRASH_AT`.
+#[test]
+#[ignore]
+fn baseline_crash_worker() {
+    let Ok(path) = std::env::var("MATTERS_CRASH_DB") else {
+        return;
+    };
+    let _ = Database::open(path);
+    unreachable!("the crash point exits the process");
+}
+
+#[test]
+fn a_crash_while_the_baseline_is_made_leaves_nothing_and_the_next_open_makes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("matters.db");
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "baseline_crash_worker",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env("MATTERS_CRASH_DB", &path)
+        .env("MATTERS_CRASH_AT", "baseline-before-commit")
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(86));
+    let objects: i64 = Connection::open(&path)
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(objects, 0, "nothing half-made");
+    let db = Database::open(&path).unwrap();
+    db.add_task(&mut Task::new("t", "kept", 0.0)).unwrap();
 }

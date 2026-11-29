@@ -4,12 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::batch::Writer;
-use super::schema::{
-    MIGRATION_V10, MIGRATION_V11, MIGRATION_V12, MIGRATION_V13, MIGRATION_V14, MIGRATION_V15,
-    MIGRATION_V16, MIGRATION_V17, MIGRATION_V18, MIGRATION_V19, MIGRATION_V2, MIGRATION_V20,
-    MIGRATION_V21, MIGRATION_V22, MIGRATION_V23, MIGRATION_V3, MIGRATION_V4, MIGRATION_V5,
-    MIGRATION_V6, MIGRATION_V7, MIGRATION_V8, MIGRATION_V9, SCHEMA_V1,
-};
+use super::schema::{fingerprint, BASELINE, BASELINE_VERSION, MIGRATIONS};
 use super::trash;
 use crate::domain::{
     Area, ChecklistItem, ChecklistProgress, DeletedHeading, Heading, Home, Outcome, Project,
@@ -27,37 +22,19 @@ pub(crate) const TASK_COLUMNS: &str =
 /// Columns read by [`Database::map_area_row`], in its expected order.
 pub(crate) const AREA_COLUMNS: &str = "id, title, sort_order, created_at, updated_at, trashed_at";
 
+/// The newest schema version this build knows: the baseline's, or the
+/// last migration's after it.
+pub const LATEST_SCHEMA: i64 = latest_version(MIGRATIONS);
+
+/// The version a database is at once `migrations` have all run.
+const fn latest_version(migrations: &[(i64, &str)]) -> i64 {
+    match migrations.last() {
+        Some(&(version, _)) => version,
+        None => BASELINE_VERSION,
+    }
+}
+
 /// Columns read by [`Database::map_project_row`], in its expected order.
-/// Every migration after v1, in order. Add new ones here only: the newest
-/// version this build knows follows from the list.
-const MIGRATIONS: &[(i64, &str)] = &[
-    (2, MIGRATION_V2),
-    (3, MIGRATION_V3),
-    (4, MIGRATION_V4),
-    (5, MIGRATION_V5),
-    (6, MIGRATION_V6),
-    (7, MIGRATION_V7),
-    (8, MIGRATION_V8),
-    (9, MIGRATION_V9),
-    (10, MIGRATION_V10),
-    (11, MIGRATION_V11),
-    (12, MIGRATION_V12),
-    (13, MIGRATION_V13),
-    (14, MIGRATION_V14),
-    (15, MIGRATION_V15),
-    (16, MIGRATION_V16),
-    (17, MIGRATION_V17),
-    (18, MIGRATION_V18),
-    (19, MIGRATION_V19),
-    (20, MIGRATION_V20),
-    (21, MIGRATION_V21),
-    (22, MIGRATION_V22),
-    (23, MIGRATION_V23),
-];
-
-/// The newest schema version this build migrates to: the last migration's.
-pub const LATEST_SCHEMA: i64 = MIGRATIONS[MIGRATIONS.len() - 1].0;
-
 pub(crate) const PROJECT_COLUMNS: &str =
     "id, area_id, title, notes, start_date, time_of_day, is_someday,
      deadline, status, completed_at, sort_order, created_at, updated_at, trashed_at, goal_id";
@@ -202,43 +179,9 @@ impl Database {
 
     fn init_schema(&self) -> Result<()> {
         let mut conn = self.lock_conn();
-        conn.execute_batch(SCHEMA_V1)?;
-        let now = crate::clock::now_millis();
-        conn.execute(
-            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (1, ?1)",
-            params![now],
-        )?;
-
-        let version = Self::schema_version(&conn)?;
-        for &(target, migration) in MIGRATIONS {
-            if version < target {
-                let tx = conn.transaction()?;
-                tx.execute_batch(migration)?;
-                tx.execute(
-                    "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
-                    params![target, now],
-                )?;
-                tx.commit()?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The schema version `conn` holds. A newer Matters wrote this
-    /// database when it is past [`LATEST_SCHEMA`]: refuse it, rather than
-    /// write around tables (sync's among them) this version does not know.
-    fn schema_version(conn: &Connection) -> Result<i64> {
-        let version: i64 =
-            conn.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| {
-                r.get(0)
-            })?;
-        if version > LATEST_SCHEMA {
-            return Err(MattersError::NewerSchema {
-                found: version,
-                supported: LATEST_SCHEMA,
-            });
-        }
-        Ok(version)
+        conn.execute_batch("PRAGMA foreign_keys = ON")?;
+        make_or_check_baseline(&mut conn)?;
+        migrate(&mut conn, MIGRATIONS)
     }
 
     /// Start this open over from the database as it is now (#45), as a
@@ -257,7 +200,7 @@ impl Database {
     /// [`MattersError::NewerSchema`], and nothing changes.
     pub fn reopen(&self) -> Result<()> {
         self.with_sealing(|conn, engine, sync| {
-            Self::schema_version(conn)?;
+            schema_version(conn, LATEST_SCHEMA)?;
             let fresh = super::sync::load_engine(conn)?;
             let required = super::membership::joined_and_active(conn)?;
             *engine = fresh;
@@ -2098,6 +2041,94 @@ pub(crate) fn checklist_end_key(conn: &Connection, task_id: &str) -> Result<f64>
     )?)
 }
 
+/// Make the baseline in a database that holds nothing yet, or check that
+/// `conn` holds this build's baseline (#45). A database made from another
+/// baseline, or before there was one (no fingerprint, the numbered
+/// migrations of earlier pre-releases), is refused with
+/// [`MattersError::PreReleaseSchema`], and nothing in it is changed.
+///
+/// One immediate transaction, so two opens of a new file never both make
+/// it, and a crash leaves either nothing or the whole baseline.
+fn make_or_check_baseline(conn: &mut Connection) -> Result<()> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let objects: i64 = tx.query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get(0))?;
+    if objects > 0 {
+        // Read only: the transaction is rolled back as it is dropped.
+        return check_baseline(&tx);
+    }
+    tx.execute_batch(BASELINE)?;
+    let now = crate::clock::now_millis();
+    tx.execute(
+        "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+        params![BASELINE_VERSION, now],
+    )?;
+    tx.execute(
+        "INSERT INTO schema_baseline (singleton, fingerprint, created_at) VALUES (1, ?1, ?2)",
+        params![fingerprint().as_slice(), now],
+    )?;
+    super::sync::crash_point("baseline-before-commit");
+    tx.commit()?;
+    Ok(())
+}
+
+/// Whether `conn` was made from this build's baseline: it holds the
+/// baseline's fingerprint.
+fn check_baseline(conn: &Connection) -> Result<()> {
+    let kept: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master
+                        WHERE type = 'table' AND name = 'schema_baseline')",
+        [],
+        |r| r.get(0),
+    )?;
+    let stored: Option<Vec<u8>> = match kept {
+        true => conn
+            .query_row("SELECT fingerprint FROM schema_baseline", [], |r| r.get(0))
+            .optional()?,
+        false => None,
+    };
+    if stored.as_deref() != Some(fingerprint().as_slice()) {
+        return Err(MattersError::PreReleaseSchema);
+    }
+    Ok(())
+}
+
+/// Run each of `migrations` past the version `conn` holds, in order. Each
+/// runs in its own transaction with its version row, so a crash leaves the
+/// database at one version or the next, never between them. A database
+/// past the last of them is refused ([`schema_version`]).
+fn migrate(conn: &mut Connection, migrations: &[(i64, &str)]) -> Result<()> {
+    let version = schema_version(conn, latest_version(migrations))?;
+    for &(target, migration) in migrations {
+        if version < target {
+            let tx = conn.transaction()?;
+            tx.execute_batch(migration)?;
+            tx.execute(
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                params![target, crate::clock::now_millis()],
+            )?;
+            super::sync::crash_point("migration-before-commit");
+            tx.commit()?;
+        }
+    }
+    Ok(())
+}
+
+/// The schema version `conn` holds. A newer Matters wrote this database
+/// when it is past `latest`: refuse it, rather than write around tables
+/// (sync's among them) this version does not know.
+fn schema_version(conn: &Connection, latest: i64) -> Result<i64> {
+    let version: i64 = conn.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| {
+        r.get(0)
+    })?;
+    if version > latest {
+        return Err(MattersError::NewerSchema {
+            found: version,
+            supported: latest,
+        });
+    }
+    Ok(version)
+}
+
 /// Each item of `task_id`'s checklist with its key, in displayed order (as
 /// [`Database::list_checklist_items`]).
 pub(crate) fn checklist_keys(conn: &Connection, task_id: &str) -> Result<Vec<(String, f64)>> {
@@ -2126,15 +2157,125 @@ pub(crate) fn insert_checklist_item(conn: &Connection, item: &ChecklistItem) -> 
     Ok(())
 }
 
+/// The migration machinery, run over the baseline with later migrations
+/// made up here: there are none yet (#45).
 #[cfg(test)]
-mod migration_list_tests {
-    /// Versions run 2, 3, 4, … with no gap or repeat, so `LATEST_SCHEMA`
-    /// is the last migration's and every one runs once.
+mod migration_tests {
+    use super::{make_or_check_baseline, migrate, MattersError};
+    use rusqlite::Connection;
+
+    const LATER: &[(i64, &str)] = &[
+        (
+            2,
+            "CREATE TABLE later (n INTEGER NOT NULL); INSERT INTO later VALUES (2);",
+        ),
+        (3, "INSERT INTO later VALUES (3);"),
+    ];
+
+    fn baseline(path: &std::path::Path) -> Connection {
+        let mut conn = Connection::open(path).unwrap();
+        make_or_check_baseline(&mut conn).unwrap();
+        conn
+    }
+
+    fn versions(conn: &Connection) -> Vec<i64> {
+        let mut stmt = conn
+            .prepare("SELECT version FROM schema_migrations ORDER BY version")
+            .unwrap();
+        let rows = stmt.query_map([], |r| r.get(0)).unwrap();
+        rows.map(Result::unwrap).collect()
+    }
+
+    fn later(conn: &Connection) -> Vec<i64> {
+        let Ok(mut stmt) = conn.prepare("SELECT n FROM later ORDER BY n") else {
+            return Vec::new();
+        };
+        let rows = stmt.query_map([], |r| r.get(0)).unwrap();
+        rows.map(Result::unwrap).collect()
+    }
+
     #[test]
-    fn migration_versions_are_consecutive_from_two() {
-        for (i, (version, _)) in super::MIGRATIONS.iter().enumerate() {
-            assert_eq!(*version, i as i64 + 2);
+    fn later_migrations_run_once_each_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = baseline(&dir.path().join("m.db"));
+        migrate(&mut conn, &[]).unwrap();
+        assert_eq!(versions(&conn), [1]);
+        migrate(&mut conn, &LATER[..1]).unwrap();
+        assert_eq!((versions(&conn), later(&conn)), (vec![1, 2], vec![2]));
+        migrate(&mut conn, LATER).unwrap();
+        migrate(&mut conn, LATER).unwrap();
+        assert_eq!((versions(&conn), later(&conn)), (vec![1, 2, 3], vec![2, 3]));
+    }
+
+    #[test]
+    fn a_failing_migration_leaves_the_version_before_it_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = baseline(&dir.path().join("m.db"));
+        let failing = [
+            LATER[0],
+            (
+                3,
+                "INSERT INTO later VALUES (3); INSERT INTO nowhere VALUES (1);",
+            ),
+        ];
+        assert!(migrate(&mut conn, &failing).is_err());
+        assert_eq!((versions(&conn), later(&conn)), (vec![1, 2], vec![2]));
+        migrate(&mut conn, LATER).unwrap();
+        assert_eq!((versions(&conn), later(&conn)), (vec![1, 2, 3], vec![2, 3]));
+    }
+
+    #[test]
+    fn a_database_past_the_last_migration_is_refused_before_any_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = baseline(&dir.path().join("m.db"));
+        migrate(&mut conn, LATER).unwrap();
+        for (known, supported) in [(&[][..], 1), (&LATER[..1], 2)] {
+            match migrate(&mut conn, known) {
+                Err(MattersError::NewerSchema {
+                    found,
+                    supported: s,
+                }) => {
+                    assert_eq!((found, s), (3, supported))
+                }
+                other => panic!("{other:?}"),
+            }
         }
-        assert_eq!(super::LATEST_SCHEMA, super::MIGRATIONS.len() as i64 + 1);
+        assert_eq!((versions(&conn), later(&conn)), (vec![1, 2, 3], vec![2, 3]));
+    }
+
+    /// Child process for the crash test: migrate, crashing at
+    /// `MATTERS_CRASH_AT`.
+    #[test]
+    #[ignore]
+    fn migration_crash_worker() {
+        let Ok(path) = std::env::var("MATTERS_CRASH_DB") else {
+            return;
+        };
+        let mut conn = Connection::open(path).unwrap();
+        migrate(&mut conn, LATER).unwrap();
+        unreachable!("the crash point exits the process");
+    }
+
+    #[test]
+    fn a_crash_inside_a_migration_leaves_the_version_before_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("m.db");
+        drop(baseline(&path));
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "storage::db::migration_tests::migration_crash_worker",
+                "--exact",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("MATTERS_CRASH_DB", &path)
+            .env("MATTERS_CRASH_AT", "migration-before-commit")
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(86));
+        let mut conn = Connection::open(&path).unwrap();
+        assert_eq!((versions(&conn), later(&conn)), (vec![1], vec![]));
+        migrate(&mut conn, LATER).unwrap();
+        assert_eq!((versions(&conn), later(&conn)), (vec![1, 2, 3], vec![2, 3]));
     }
 }

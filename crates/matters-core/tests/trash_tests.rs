@@ -2,7 +2,6 @@
 //! keeps its state, and is destroyed only when the Trash is emptied.
 
 use jiff::civil::Date;
-use matters_core::storage::schema::SCHEMA_V1;
 use matters_core::{Area, ChecklistItem, Database, Project, QueryEngine, Status, Task, View};
 
 fn today() -> Date {
@@ -184,61 +183,6 @@ fn saving_a_task_never_changes_its_trash_state() {
     let now = db.get_task("t").unwrap().unwrap();
     assert!(now.is_trashed());
     assert_eq!(now.notes, "late edit");
-}
-
-#[test]
-fn v1_databases_are_migrated_without_losing_trashed_items() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("matters.db");
-    {
-        let conn = rusqlite::Connection::open(&path).unwrap();
-        conn.execute_batch(SCHEMA_V1).unwrap();
-        conn.execute_batch(
-            "INSERT INTO schema_migrations (version, applied_at) VALUES (1, 0);
-             INSERT INTO tasks (id, title, status, completed_at, sort_order, created_at, updated_at)
-             VALUES ('open', 'open', 'open', NULL, 0, 0, 10),
-                    ('was-open', 'was open', 'trashed', NULL, 0, 0, 20),
-                    ('was-done', 'was done', 'trashed', 5, 0, 0, 30);
-             INSERT INTO projects (id, title, status, completed_at, sort_order, created_at, updated_at)
-             VALUES ('live-project', 'live', 'open', NULL, 0, 0, 10),
-                    ('old-project', 'old', 'trashed', NULL, 0, 0, 40);
-             INSERT INTO areas (id, title, sort_order, created_at, updated_at)
-             VALUES ('area', 'Home', 0, 0, 0);",
-        )
-        .unwrap();
-    }
-
-    // Opening twice checks the migration runs once.
-    for _ in 0..2 {
-        let db = Database::open(&path).unwrap();
-        let get = |id: &str| db.get_task(id).unwrap().unwrap();
-        assert!(!get("open").is_trashed());
-        assert_eq!(
-            (get("was-open").status, get("was-open").trashed_at),
-            (Status::Open, Some(20))
-        );
-        assert_eq!(
-            (get("was-done").status, get("was-done").trashed_at),
-            (Status::Completed, Some(30))
-        );
-        let trash: Vec<_> = QueryEngine::new(&db)
-            .trash()
-            .unwrap()
-            .into_iter()
-            .map(|t| t.id)
-            .collect();
-        assert_eq!(trash, ["was-done", "was-open"]);
-        let projects: Vec<_> = db
-            .list_projects()
-            .unwrap()
-            .into_iter()
-            .map(|p| p.id)
-            .collect();
-        assert_eq!(projects, ["live-project"]);
-        let old = db.get_project("old-project").unwrap().unwrap();
-        assert_eq!((old.status, old.trashed_at), (Status::Open, Some(40)));
-        assert_eq!(ids(db.list_areas().unwrap(), |a| &a.id), ["area"]);
-    }
 }
 
 #[test]

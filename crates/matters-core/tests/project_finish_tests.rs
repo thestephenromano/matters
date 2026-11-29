@@ -5,9 +5,6 @@
 //! lists it as one row.
 
 use jiff::civil::Date;
-use matters_core::storage::schema::{
-    MIGRATION_V2, MIGRATION_V3, MIGRATION_V4, MIGRATION_V5, MIGRATION_V6, SCHEMA_V1,
-};
 use matters_core::{
     logbook_section_key, Area, Database, ListRow, MattersError, Outcome, Project, QueryEngine,
     Status, Task, View,
@@ -434,61 +431,4 @@ fn logbook_section_keys_name_the_day() {
         .timestamp()
         .as_millisecond();
     assert_eq!(logbook_section_key(Some(noon)), "done:2026-11-19");
-}
-
-#[test]
-fn a_v6_database_is_migrated_with_no_task_marked() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("matters.db");
-    {
-        let conn = rusqlite::Connection::open(&path).unwrap();
-        conn.execute_batch(SCHEMA_V1).unwrap();
-        for migration in [
-            MIGRATION_V2,
-            MIGRATION_V3,
-            MIGRATION_V4,
-            MIGRATION_V5,
-            MIGRATION_V6,
-        ] {
-            conn.execute_batch(migration).unwrap();
-        }
-        conn.execute_batch(
-            "INSERT INTO schema_migrations (version, applied_at)
-             VALUES (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0);
-             INSERT INTO projects (id, title, status, completed_at, sort_order, created_at, updated_at)
-             VALUES ('p', 'Old project', 'completed', 10, 0, 0, 10);
-             INSERT INTO tasks (id, project_id, title, status, completed_at, sort_order, created_at, updated_at)
-             VALUES ('t', 'p', 'Closed long ago', 'completed', 10, 0, 0, 10);",
-        )
-        .unwrap();
-    }
-
-    for _ in 0..2 {
-        let db = Database::open(&path).unwrap();
-        let marked: i64 = db
-            .with_conn(|c| {
-                Ok(c.query_row(
-                    "SELECT COUNT(*) FROM tasks WHERE closed_by_project = 1",
-                    [],
-                    |r| r.get(0),
-                )?)
-            })
-            .unwrap();
-        assert_eq!(marked, 0);
-        let version: i64 = db
-            .with_conn(|c| {
-                Ok(
-                    c.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| {
-                        r.get(0)
-                    })?,
-                )
-            })
-            .unwrap();
-        assert!(version >= 7, "v7 applied (later migrations may follow)");
-    }
-    // Reopening a project finished before the mark existed reopens only it.
-    let db = Database::open(&path).unwrap();
-    db.reopen_project("p").unwrap();
-    assert_eq!(project(&db, "p").status, Status::Open);
-    assert_eq!(status(&db, "t"), Status::Completed);
 }
