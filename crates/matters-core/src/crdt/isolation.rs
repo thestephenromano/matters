@@ -329,10 +329,18 @@ impl ChildProcess {
             scope.spawn(move || feed(stdin, blobs));
             scope.spawn(move || listen(stdout, tx, blobs.len()));
             let watched = watch(rx, blobs, &budget);
-            // Whatever it is doing now, its answers are in. Killing it also
-            // ends the threads' reads and writes.
-            let _ = child.kill();
-            let status = child.wait().map_err(unavailable)?;
+            let status = match watched {
+                // Its output ended: it is ending, or has. It may still have
+                // work to do on its way out, such as writing a coverage
+                // profile, which a kill now would cut short.
+                Watched::Ended(_) => reap(&mut child)?,
+                // Past its time. Killing it also ends the threads' reads and
+                // writes.
+                Watched::Silent | Watched::Late(_) => {
+                    let _ = child.kill();
+                    child.wait().map_err(unavailable)?
+                }
+            };
             match watched {
                 Watched::Silent => Err(unavailable("the child did not start checking")),
                 Watched::Ended(passed) if passed == blobs.len() => Ok(Run {
@@ -350,6 +358,24 @@ impl ChildProcess {
             }
         })
     }
+}
+
+/// How often, and how far apart, a child whose output ended is checked
+/// for having exited, before it is killed: two seconds in all.
+const EXIT_POLLS: u32 = 400;
+const EXIT_POLL: Duration = Duration::from_millis(5);
+
+/// The status of a child whose output ended, once it exits by itself, or
+/// once it is killed for not exiting in time.
+fn reap(child: &mut std::process::Child) -> Result<ExitStatus> {
+    for _ in 0..EXIT_POLLS {
+        if let Some(status) = child.try_wait().map_err(unavailable)? {
+            return Ok(status);
+        }
+        std::thread::sleep(EXIT_POLL);
+    }
+    let _ = child.kill();
+    child.wait().map_err(unavailable)
 }
 
 /// Why a child that did not finish its blobs stopped, as a verdict on the
