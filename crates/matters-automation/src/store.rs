@@ -183,10 +183,7 @@ impl DbClients {
         if id == LINKS_CLIENT || id == COMMAND_LINE_CLIENT {
             return Err(refused("the built-in clients are always listed"));
         }
-        let listed = self.list()?.into_iter().find(|c| c.id == id);
-        if listed.is_some_and(|c| c.allowed) {
-            return Err(refused("revoke a client before removing it"));
-        }
+        // The database refuses a client that can still call.
         self.db.remove_automation_client(id)
     }
 

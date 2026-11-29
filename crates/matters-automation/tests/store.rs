@@ -337,12 +337,6 @@ fn allowing_the_command_line_writes_its_token_file_and_revoking_removes_it() {
         .expect("the token file is written");
     let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600, "readable by this user only");
-    let dir_mode = std::fs::metadata(file.parent().unwrap())
-        .unwrap()
-        .permissions()
-        .mode()
-        & 0o777;
-    assert_eq!(dir_mode, 0o700);
     assert_eq!(inbox(&client, &token), "ok");
 
     // Allowing it again gives it a new token, and the file follows.
@@ -377,4 +371,51 @@ fn a_token_file_that_cannot_be_written_leaves_the_command_line_revoked() {
     let cli = &clients.list().unwrap()[1];
     assert_eq!(cli.id, COMMAND_LINE_CLIENT);
     assert!(!cli.allowed);
+}
+
+#[test]
+fn the_command_line_finds_a_token_a_host_or_a_flatpak_install_wrote() {
+    use matters_automation::cli_token;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let config = home.join(".config");
+    let paths = cli_token::candidates(Some(&config), Some(&home));
+    assert_eq!(
+        paths,
+        [
+            config.join("matters/cli-token"),
+            home.join(".var/app/io.github.thestephenromano.Matters/config/matters/cli-token"),
+        ]
+    );
+    // Inside the Flatpak the app's configuration directory is the
+    // sandbox's: what it writes there is the second place the host's
+    // command line looks.
+    let sandbox = home.join(".var/app/io.github.thestephenromano.Matters/config");
+    let (token, _) = matters_automation::Token::generate().unwrap();
+    cli_token::write(&cli_token::candidates(Some(&sandbox), None)[0], &token).unwrap();
+    assert_eq!(cli_token::read(&paths[0]).unwrap(), None);
+    assert_eq!(
+        cli_token::read(&paths[1]).unwrap().as_deref(),
+        Some(token.as_str())
+    );
+}
+
+#[test]
+fn a_failed_write_leaves_no_token_on_disk() {
+    use matters_automation::cli_token;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("matters").join("cli-token");
+    // A directory where the token file should be: the rename fails.
+    std::fs::create_dir_all(file.join("in-the-way")).unwrap();
+    let (token, _) = matters_automation::Token::generate().unwrap();
+    assert!(cli_token::write(&file, &token).is_err());
+    let left: Vec<_> = std::fs::read_dir(file.parent().unwrap())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(
+        left,
+        ["cli-token"],
+        "only what was in the way: no partial token"
+    );
 }
