@@ -498,6 +498,70 @@ async fn an_older_relay_refuses_a_database_a_newer_one_migrated() {
     db.finish().await;
 }
 
+/// Before the first release the schema is one baseline (#45): a database
+/// made by the numbered migrations of earlier pre-releases, or from another
+/// baseline, is refused at start in plain words, with nothing in it changed.
+#[tokio::test]
+async fn a_database_from_an_earlier_pre_release_schema_is_refused_unchanged() {
+    let Some(db) = TestDb::start().await else {
+        return;
+    };
+    let c = collection();
+    db.relay
+        .provision(&route(), c.keys.root_key(), &c.genesis)
+        .await
+        .unwrap();
+    let applied = |pool: sqlx::PgPool| async move {
+        sqlx::query_as::<_, (i64, Vec<u8>)>(
+            "SELECT version, checksum FROM _sqlx_migrations ORDER BY version",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let routes = |pool: sqlx::PgPool| async move {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM routes")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    // Another baseline: the same version with other contents.
+    sqlx::query("UPDATE _sqlx_migrations SET checksum = '\\x00' WHERE version = 1")
+        .execute(db.relay.pool())
+        .await
+        .unwrap();
+    let before = applied(db.relay.pool().clone()).await;
+    let refused = |error: matters_relay::RelayError| {
+        let text = error.to_string();
+        assert!(text.contains("another relay build"), "{text}");
+        assert!(text.contains("Nothing in it was changed"), "{text}");
+    };
+    match matters_relay::Relay::connect(&db.url()).await {
+        Err(error) => refused(error),
+        Ok(_) => panic!("a relay served another baseline"),
+    }
+    assert_eq!(applied(db.relay.pool().clone()).await, before);
+    // The numbered chain of earlier pre-releases: versions 2 onwards too.
+    for version in 2..=8 {
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+             VALUES ($1, 'an earlier pre-release', true, '\\x00', 0)",
+        )
+        .bind(version)
+        .execute(db.relay.pool())
+        .await
+        .unwrap();
+    }
+    let before = applied(db.relay.pool().clone()).await;
+    match matters_relay::Relay::connect(&db.url()).await {
+        Err(error) => refused(error),
+        Ok(_) => panic!("a relay served the numbered chain"),
+    }
+    assert_eq!(applied(db.relay.pool().clone()).await, before);
+    assert_eq!(routes(db.relay.pool().clone()).await, 1);
+    db.finish().await;
+}
+
 #[tokio::test]
 async fn pages_hold_a_bounded_number_of_bytes_and_always_one_entry() {
     let Some(db) = TestDb::start().await else {
