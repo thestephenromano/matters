@@ -399,6 +399,17 @@ fn a_child_that_quits_early_refuses_its_blob() {
     }
 }
 
+fn a_child_that_has_answered_ends_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("ended");
+    let checker = quick(&["--lingers", marker.to_str().unwrap()]);
+    assert_eq!(
+        checker.check(Blob::Update, &[b"x"]).unwrap(),
+        vec![Verdict::Pass]
+    );
+    assert!(marker.exists(), "the child was killed while it ended");
+}
+
 fn what_is_no_checker_judges_nothing() {
     for (checker, why) in [
         (quick(&["--silent"]), "did not start"),
@@ -829,6 +840,17 @@ fn impostor(mode: &str) {
             greet(&mut out);
             std::process::exit(1);
         }
+        // Answers its one blob, then takes a moment to end, as a child
+        // writing a coverage profile at exit does.
+        "--lingers" => {
+            use std::io::Write;
+            greet(&mut out);
+            out.write_all(b"+").unwrap();
+            out.flush().unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+            let marker = std::env::args().nth(2).expect("a marker path");
+            std::fs::write(marker, b"ended").unwrap();
+        }
         _ => return,
     }
     std::process::exit(0);
@@ -867,6 +889,10 @@ fn main() {
         (
             "a_child_that_quits_early_refuses_its_blob",
             a_child_that_quits_early_refuses_its_blob,
+        ),
+        (
+            "a_child_that_has_answered_ends_by_itself",
+            a_child_that_has_answered_ends_by_itself,
         ),
         (
             "a_child_past_its_deadline_is_killed_and_its_blob_refused",
