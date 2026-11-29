@@ -489,3 +489,20 @@ CREATE TABLE IF NOT EXISTS sync_republish (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1)
 );
 "#;
+
+/// v23: automation clients (#200, #203). Each agent or tool allowed to use
+/// the automation interface, with its permissions (bits the interface
+/// defines) and the SHA-256 verifier of its token, never the token itself.
+/// A client with no verifier has no token: it acts only inside the app
+/// (Links), or has not been allowed yet. The rows belong to this device:
+/// they are never synced, and leaving a collection keeps them.
+pub const MIGRATION_V23: &str = r#"
+CREATE TABLE IF NOT EXISTS automation_clients (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    permissions INTEGER NOT NULL CHECK (permissions BETWEEN 0 AND 255),
+    verifier BLOB UNIQUE CHECK (verifier IS NULL OR length(verifier) = 32),
+    revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
+    created_at INTEGER NOT NULL
+);
+"#;

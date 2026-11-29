@@ -12,12 +12,14 @@ pub mod clients;
 pub mod error;
 pub mod items;
 mod service;
+pub mod store;
 
 pub use changes::{MAX_CHANGES, MAX_REQUEST_ID};
 pub use clients::{Client, Clients, MemoryClients, Permission, Permissions, Token, LINKS_CLIENT};
 pub use error::Error;
 pub use items::Item;
 pub use service::{Automation, TodayEvents, LOGBOOK_LIMIT};
+pub use store::{ClientInfo, DbClients, COMMAND_LINE_CLIENT};
 
 /// The well-known bus name: the app's ID, as `DBusActivatable` and Flatpak
 /// require.
