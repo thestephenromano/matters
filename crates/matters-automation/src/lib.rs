@@ -8,6 +8,7 @@
 //! at least one release.
 
 mod changes;
+pub mod cli_token;
 pub mod clients;
 pub mod error;
 pub mod items;

@@ -4792,7 +4792,8 @@ Item {
         standardButtons: Dialog.Close
         // The keyboard starts on the current choice.
         onOpened: (logPolicyGroup.checkedButton ?? whenLeavingButton).forceActiveFocus(Qt.TabFocusReason)
-        onClosed: taskListView.forceActiveFocus()
+        // Unless it went on to Agents and Tools, which takes the keyboard.
+        onClosed: if (!automationDialog.visible) taskListView.forceActiveFocus()
 
         ColumnLayout {
             width: parent.width
@@ -4924,6 +4925,282 @@ Item {
                     : root.calendars.length === 0 ? qsTr("No calendars were found.") : ""
                 wrapMode: Text.WordWrap
                 color: root.colTextSecondary
+            }
+
+            // Agents and tools (#200): which programs may use Matters'
+            // automation interface, and what each may do.
+            Label {
+                Layout.topMargin: 12
+                text: qsTr("Agents and tools")
+                font.bold: true
+            }
+            Button {
+                objectName: "automationButton"
+                text: qsTr("Manage Agents and Tools…")
+                onClicked: {
+                    preferencesDialog.close();
+                    automationDialog.open();
+                }
+            }
+        }
+    }
+
+    // Agents and tools (#200): each client allowed to use the automation
+    // interface (docs/AUTOMATION.md), with its permissions; allowing a new
+    // one, resetting a token and revoking. Agent access is off on a new
+    // install, apart from links being able to add.
+    Dialog {
+        id: automationDialog
+        objectName: "automationDialog"
+        title: qsTr("Agents and Tools")
+        modal: true
+        x: (parent.width - width) / 2
+        y: 40
+        width: 520
+        height: Math.min(implicitHeight, parent.height - 80)
+        standardButtons: Dialog.Close
+
+        // The clients, as `controller.automationClientsJson` lists them.
+        property var clients: []
+
+        function reload() {
+            clients = JSON.parse(controller.automationClientsJson());
+        }
+
+        // A permission's name, as the page shows it.
+        function permissionText(p) {
+            switch (p) {
+            case "Read": return qsTr("Read");
+            case "Create": return qsTr("Create");
+            case "Organise": return qsTr("Organise");
+            case "Areas": return qsTr("Areas");
+            case "Trash": return qsTr("Trash");
+            }
+            return p;
+        }
+
+        // A client's name as the page shows it: the built-in ones in the
+        // user's language.
+        function nameOf(client) {
+            if (client.id === "links")
+                return qsTr("Links");
+            if (client.id === "command-line")
+                return qsTr("Command line");
+            return client.name;
+        }
+
+        // What a client is, beside its name.
+        function stateText(client) {
+            if (client.id === "links")
+                return client.permissions.length > 0 ? qsTr("On") : qsTr("Off");
+            return client.allowed ? qsTr("Allowed") : qsTr("Not allowed");
+        }
+
+        onAboutToShow: reload()
+        onOpened: newClientName.forceActiveFocus(Qt.TabFocusReason)
+        onClosed: taskListView.forceActiveFocus()
+
+        ScrollView {
+            anchors.fill: parent
+            contentWidth: availableWidth
+            clip: true
+
+            ColumnLayout {
+                width: parent.width
+                spacing: 6
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Programs on this computer, such as an AI agent, can use Matters only once you allow them here. Each gets its own token and permissions. Nothing can empty the Trash or permanently delete anything.")
+                }
+
+                Repeater {
+                    model: automationDialog.clients
+                    delegate: ColumnLayout {
+                        id: clientRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.topMargin: 8
+                        spacing: 2
+
+                        Label {
+                            objectName: "automationClient-" + clientRow.modelData.id
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: qsTr("%1 · %2").arg(automationDialog.nameOf(clientRow.modelData)).arg(automationDialog.stateText(clientRow.modelData))
+                            font.bold: true
+                            Accessible.name: text
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            visible: clientRow.modelData.id === "links" || clientRow.modelData.id === "command-line"
+                            color: root.colTextSecondary
+                            text: clientRow.modelData.id === "links"
+                                ? qsTr("matters:// links. Links can never trash anything or change areas.")
+                                : qsTr("The matters command. Any program with shell access, agents included, can use whatever the command line is allowed.")
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Repeater {
+                                model: clientRow.modelData.offers
+                                delegate: CheckBox {
+                                    required property string modelData
+                                    objectName: "automationPermission-" + clientRow.modelData.id + "-" + modelData
+                                    text: automationDialog.permissionText(modelData)
+                                    checked: clientRow.modelData.permissions.includes(modelData)
+                                    Accessible.name: qsTr("%1: %2").arg(automationDialog.nameOf(clientRow.modelData)).arg(text)
+                                    onToggled: {
+                                        controller.setAutomationPermission(clientRow.modelData.id, modelData, checked);
+                                        automationDialog.reload();
+                                    }
+                                }
+                            }
+                        }
+                        RowLayout {
+                            visible: clientRow.modelData.id !== "links"
+                            spacing: 4
+                            Button {
+                                objectName: "automationReset-" + clientRow.modelData.id
+                                text: clientRow.modelData.allowed ? qsTr("Reset Token") : qsTr("Allow")
+                                Accessible.name: qsTr("%1: %2").arg(automationDialog.nameOf(clientRow.modelData)).arg(text)
+                                onClicked: {
+                                    const client = clientRow.modelData;
+                                    const token = controller.resetAutomationClient(client.id);
+                                    automationDialog.reload();
+                                    if (token !== "")
+                                        automationTokenDialog.show(automationDialog.nameOf(client), token);
+                                }
+                            }
+                            Button {
+                                objectName: "automationRevoke-" + clientRow.modelData.id
+                                visible: clientRow.modelData.allowed
+                                text: qsTr("Revoke")
+                                Accessible.name: qsTr("%1: %2").arg(automationDialog.nameOf(clientRow.modelData)).arg(text)
+                                onClicked: {
+                                    controller.revokeAutomationClient(clientRow.modelData.id);
+                                    automationDialog.reload();
+                                }
+                            }
+                            Button {
+                                objectName: "automationRemove-" + clientRow.modelData.id
+                                visible: !clientRow.modelData.allowed && !clientRow.modelData.builtIn
+                                text: qsTr("Remove")
+                                Accessible.name: qsTr("%1: %2").arg(automationDialog.nameOf(clientRow.modelData)).arg(text)
+                                onClicked: {
+                                    controller.removeAutomationClient(clientRow.modelData.id);
+                                    automationDialog.reload();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.topMargin: 12
+                    text: qsTr("Allow a new client")
+                    font.bold: true
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: root.colTextSecondary
+                    text: qsTr("It starts with Read only; choose more once it is listed.")
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    TextField {
+                        id: newClientName
+                        objectName: "automationNewName"
+                        Layout.fillWidth: true
+                        maximumLength: 100
+                        placeholderText: qsTr("Name, such as the agent's")
+                        Accessible.name: qsTr("New client's name")
+                        onAccepted: allowClientButton.clicked()
+                    }
+                    Button {
+                        id: allowClientButton
+                        objectName: "automationAllow"
+                        text: qsTr("Allow")
+                        Accessible.name: qsTr("Allow the new client")
+                        enabled: newClientName.text.trim() !== ""
+                        onClicked: {
+                            const name = newClientName.text.trim();
+                            const token = controller.allowAutomationClient(name);
+                            if (token === "")
+                                return;
+                            newClientName.clear();
+                            automationDialog.reload();
+                            automationTokenDialog.show(name, token);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // A client's new token (#200), shown once: only its verifier is kept.
+    Dialog {
+        id: automationTokenDialog
+        objectName: "automationTokenDialog"
+        title: qsTr("Token for %1").arg(clientName)
+        modal: true
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
+        width: 520
+        standardButtons: Dialog.Close
+
+        property string clientName: ""
+        property string token: ""
+
+        function show(name, newToken) {
+            clientName = name;
+            token = newToken;
+            open();
+        }
+
+        onOpened: tokenField.forceActiveFocus(Qt.TabFocusReason)
+        // Gone once closed: Matters can't show it again. The keyboard goes
+        // back to the page it was shown from.
+        onClosed: {
+            token = "";
+            if (automationDialog.opened)
+                newClientName.forceActiveFocus(Qt.TabFocusReason);
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 6
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Copy this token into the client's settings now. Matters keeps only a check of it, so it can't show it again; if it is lost, reset the token.")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                TextField {
+                    id: tokenField
+                    objectName: "automationToken"
+                    Layout.fillWidth: true
+                    readOnly: true
+                    selectByMouse: true
+                    text: automationTokenDialog.token
+                    font.family: "monospace"
+                    Accessible.name: qsTr("Token")
+                }
+                Button {
+                    objectName: "automationCopyToken"
+                    text: qsTr("Copy")
+                    Accessible.name: qsTr("Copy the token")
+                    onClicked: {
+                        tokenField.selectAll();
+                        tokenField.copy();
+                        tokenField.deselect();
+                    }
+                }
             }
         }
     }

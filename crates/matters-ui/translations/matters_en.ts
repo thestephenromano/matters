@@ -615,6 +615,122 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Agents and tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Manage Agents and Tools…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Agents and Tools</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Organise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Areas</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Command line</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Programs on this computer, such as an AI agent, can use Matters only once you allow them here. Each gets its own token and permissions. Nothing can empty the Trash or permanently delete anything.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>matters:// links. Links can never trash anything or change areas.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The matters command. Any program with shell access, agents included, can use whatever the command line is allowed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reset Token</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Allow a new client</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>It starts with Read only; choose more once it is listed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name, such as the agent&apos;s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New client&apos;s name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Allow the new client</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Token for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy this token into the client&apos;s settings now. Matters keeps only a check of it, so it can&apos;t show it again; if it is lost, reset the token.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Token</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy the token</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Not a time</source>
         <translation type="unfinished"></translation>
     </message>

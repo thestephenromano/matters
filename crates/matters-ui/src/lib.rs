@@ -28,8 +28,8 @@ pub mod strings;
 pub mod test_translations;
 
 pub use bridge::{
-    install_database, install_settings, install_sync, save_sync_endpoint, saved_sync_endpoint,
-    sync_changed_notice,
+    install_cli_token_file, install_database, install_settings, install_sync, save_sync_endpoint,
+    saved_sync_endpoint, sync_changed_notice,
 };
 pub use calendar::install_calendar_source;
 pub use reminders::install_notifier;

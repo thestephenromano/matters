@@ -119,6 +119,16 @@ impl Database {
         self.update_client(id, "revoked = 1", params![id])
     }
 
+    /// Forget client `id` altogether.
+    pub fn remove_automation_client(&self, id: &str) -> Result<()> {
+        self.write_local(|tx| {
+            match tx.execute("DELETE FROM automation_clients WHERE id = ?1", params![id])? {
+                0 => Err(not_found(id)),
+                _ => Ok(()),
+            }
+        })
+    }
+
     fn update_client(&self, id: &str, set: &str, args: impl rusqlite::Params) -> Result<()> {
         self.write_local(|tx| {
             let changed = tx.execute(

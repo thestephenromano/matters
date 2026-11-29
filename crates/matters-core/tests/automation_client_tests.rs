@@ -66,7 +66,11 @@ fn ids_and_verifiers_are_unique_and_unknown_clients_are_not_found() {
     assert!(db.set_automation_client_token("a", &[1; 32]).is_ok());
     db.add_automation_client(&client("c", None)).unwrap();
     assert!(db.set_automation_client_token("c", &[1; 32]).is_err());
+    // Removed, a client's ID and verifier are free again.
+    db.remove_automation_client("a").unwrap();
+    db.add_automation_client(&client("b", Some(1))).unwrap();
     for refused in [
+        db.remove_automation_client("a"),
         db.set_automation_client_permissions("missing", 1),
         db.set_automation_client_token("missing", &[9; 32]),
         db.revoke_automation_client("missing"),
@@ -76,7 +80,13 @@ fn ids_and_verifiers_are_unique_and_unknown_clients_are_not_found() {
             "{refused:?}"
         );
     }
-    assert_eq!(db.automation_clients().unwrap().len(), 2);
+    let ids: Vec<String> = db
+        .automation_clients()
+        .unwrap()
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(ids, ["b", "c"]);
 }
 
 #[test]

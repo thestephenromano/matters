@@ -22,6 +22,9 @@ libcrux-sha2 = "=0.0.9"
 # IDs of what a change creates (already in the lockfile through
 # matters-core).
 uuid = { version = "1.10", features = ["v4"] }
+# Where the command line's token file goes (#200): the user's
+# configuration directory, as for the settings.
+dirs = "6.0"
 
 [dev-dependencies]
 matters-core = { path = "../matters-core", features = ["test-support"] }

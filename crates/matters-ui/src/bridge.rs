@@ -256,6 +256,36 @@ pub mod qobject {
         /// Put a trashed area back with its projects and tasks.
         #[qinvokable]
         fn restore_area(self: Pin<&mut AppController>, area_id: &QString);
+        /// The automation clients (#200), as JSON: each with its `id`,
+        /// `name`, `permissions` and the permissions the page `offers`
+        /// it, and whether it is `allowed` and `builtIn`.
+        #[qinvokable]
+        fn automation_clients_json(self: &AppController) -> QString;
+        /// Allow a new client called `name`, with Read only. Its token, to
+        /// show once, or "" when it was refused.
+        #[qinvokable]
+        fn allow_automation_client(self: Pin<&mut AppController>, name: &QString) -> QString;
+        /// Give client `id` `permission` (`Read`, `Create`, `Organise`,
+        /// `Areas` or `Trash`) or take it away; false when refused.
+        #[qinvokable]
+        fn set_automation_permission(
+            self: Pin<&mut AppController>,
+            id: &QString,
+            permission: &QString,
+            on: bool,
+        ) -> bool;
+        /// Allow client `id`, or give it a new token: its old one is
+        /// refused from then on. The new token, to show once; for the
+        /// command line it goes to its token file instead, and "" is
+        /// returned, as when refused.
+        #[qinvokable]
+        fn reset_automation_client(self: Pin<&mut AppController>, id: &QString) -> QString;
+        /// Revoke client `id`; for the command line, remove its token file.
+        #[qinvokable]
+        fn revoke_automation_client(self: Pin<&mut AppController>, id: &QString);
+        /// Forget revoked client `id`.
+        #[qinvokable]
+        fn remove_automation_client(self: Pin<&mut AppController>, id: &QString);
         /// Rename a project; false, changing nothing, for a blank name.
         #[qinvokable]
         fn rename_project(
@@ -849,6 +879,16 @@ pub fn sync_changed_notice() {
     if let Some(listener) = SYNC_LISTENER.lock().unwrap().as_ref() {
         listener();
     }
+}
+
+/// Where the command line's token file goes (#200), when it has a place.
+static CLI_TOKEN_FILE: OnceLock<std::path::PathBuf> = OnceLock::new();
+
+/// Keep the command line's token at `path` when it is allowed
+/// (`matters_automation::cli_token`). Without it, allowing the command line
+/// is refused: tests never write into the user's configuration.
+pub fn install_cli_token_file(path: std::path::PathBuf) {
+    let _ = CLI_TOKEN_FILE.set(path);
 }
 
 /// Install the app's sync session, before any QML object is created.
@@ -1543,6 +1583,134 @@ impl qobject::AppController {
         let ok = result.is_ok();
         self.finish(result);
         ok
+    }
+
+    fn automation_clients(&self) -> matters_core::Result<matters_automation::DbClients> {
+        matters_automation::DbClients::open(self.db.clone())
+    }
+
+    pub fn automation_clients_json(&self) -> QString {
+        use matters_automation::{Permission, LINKS_CLIENT};
+        let Ok(clients) = self.automation_clients().and_then(|c| c.list()) else {
+            return QString::from("[]");
+        };
+        let names =
+            |ps: &[Permission]| -> Vec<&'static str> { ps.iter().map(|p| p.name()).collect() };
+        let json: Vec<serde_json::Value> = clients
+            .iter()
+            .map(|c| {
+                // Links is never offered Trash or Areas (#200).
+                let offers: Vec<Permission> = Permission::ALL
+                    .into_iter()
+                    .filter(|p| {
+                        c.id != LINKS_CLIENT || !matches!(p, Permission::Trash | Permission::Areas)
+                    })
+                    .collect();
+                serde_json::json!({
+                    "id": c.id,
+                    "name": c.name,
+                    "permissions": names(&c.permissions.list()),
+                    "offers": names(&offers),
+                    "allowed": c.allowed,
+                    "builtIn": c.built_in,
+                })
+            })
+            .collect();
+        QString::from(serde_json::Value::from(json).to_string().as_str())
+    }
+
+    pub fn allow_automation_client(self: Pin<&mut Self>, name: &QString) -> QString {
+        match self
+            .automation_clients()
+            .and_then(|c| c.allow(&String::from(name)))
+        {
+            Ok((_, token)) => QString::from(token.as_str()),
+            Err(err) => {
+                self.report(err.to_string());
+                QString::default()
+            }
+        }
+    }
+
+    pub fn set_automation_permission(
+        self: Pin<&mut Self>,
+        id: &QString,
+        permission: &QString,
+        on: bool,
+    ) -> bool {
+        let id = String::from(id);
+        let name = String::from(permission);
+        let Some(permission) = matters_automation::Permission::ALL
+            .into_iter()
+            .find(|p| p.name() == name)
+        else {
+            return false;
+        };
+        let result = self.automation_clients().and_then(|clients| {
+            let now = clients
+                .list()?
+                .into_iter()
+                .find(|c| c.id == id)
+                .map(|c| c.permissions)
+                .unwrap_or_default();
+            let wanted = match on {
+                true => now.with(permission),
+                false => now.without(permission),
+            };
+            clients.set_permissions(&id, wanted)
+        });
+        match result {
+            Ok(()) => true,
+            Err(err) => {
+                self.report(err.to_string());
+                false
+            }
+        }
+    }
+
+    pub fn reset_automation_client(self: Pin<&mut Self>, id: &QString) -> QString {
+        let id = String::from(id);
+        let result = self.automation_clients().and_then(|clients| {
+            if id != matters_automation::COMMAND_LINE_CLIENT {
+                return clients.reset(&id).map(|t| t.as_str().to_owned());
+            }
+            let file = CLI_TOKEN_FILE.get().ok_or_else(|| {
+                matters_core::MattersError::Validation(
+                    "there is nowhere to keep the command line's token".into(),
+                )
+            })?;
+            clients.allow_command_line(file).map(|()| String::new())
+        });
+        match result {
+            Ok(token) => QString::from(token.as_str()),
+            Err(err) => {
+                self.report(err.to_string());
+                QString::default()
+            }
+        }
+    }
+
+    pub fn revoke_automation_client(self: Pin<&mut Self>, id: &QString) {
+        let id = String::from(id);
+        let result = self.automation_clients().and_then(|clients| {
+            match (
+                id == matters_automation::COMMAND_LINE_CLIENT,
+                CLI_TOKEN_FILE.get(),
+            ) {
+                (true, Some(file)) => clients.revoke_command_line(file),
+                _ => clients.revoke(&id),
+            }
+        });
+        if let Err(err) = result {
+            self.report(err.to_string());
+        }
+    }
+
+    pub fn remove_automation_client(self: Pin<&mut Self>, id: &QString) {
+        let id = String::from(id);
+        if let Err(err) = self.automation_clients().and_then(|c| c.remove(&id)) {
+            self.report(err.to_string());
+        }
     }
 
     pub fn trash_area(self: Pin<&mut Self>, area_id: &QString) {

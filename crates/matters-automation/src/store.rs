@@ -155,6 +155,41 @@ impl DbClients {
         Ok(token)
     }
 
+    /// Allow the command line, or give it a new token: the token goes to
+    /// its token file at `file` ([`crate::cli_token`]), for `matters` to
+    /// read. If the file can't be written, the command line is left
+    /// revoked, so no token is live that nothing holds.
+    pub fn allow_command_line(&self, file: &std::path::Path) -> Result<()> {
+        let token = self.reset(COMMAND_LINE_CLIENT)?;
+        if let Err(err) = crate::cli_token::write(file, &token) {
+            self.revoke(COMMAND_LINE_CLIENT)?;
+            return Err(err.into());
+        }
+        Ok(())
+    }
+
+    /// Revoke the command line and remove its token file at `file`. The
+    /// token is refused first, so it is never live once this returns, even
+    /// if the file can't be removed.
+    pub fn revoke_command_line(&self, file: &std::path::Path) -> Result<()> {
+        self.revoke(COMMAND_LINE_CLIENT)?;
+        Ok(crate::cli_token::remove(file)?)
+    }
+
+    /// Forget client `id`, once it is revoked: a client that may still
+    /// call is revoked first, so removing never leaves a token working
+    /// unseen. The built-in clients are always listed.
+    pub fn remove(&self, id: &str) -> Result<()> {
+        if id == LINKS_CLIENT || id == COMMAND_LINE_CLIENT {
+            return Err(refused("the built-in clients are always listed"));
+        }
+        let listed = self.list()?.into_iter().find(|c| c.id == id);
+        if listed.is_some_and(|c| c.allowed) {
+            return Err(refused("revoke a client before removing it"));
+        }
+        self.db.remove_automation_client(id)
+    }
+
     /// Revoke client `id`: its token is refused until it is reset. Links
     /// is turned off by taking its permissions away instead.
     pub fn revoke(&self, id: &str) -> Result<()> {

@@ -37,6 +37,10 @@ fn main() {
         }
     };
     matters_ui::install_database(db.clone());
+    // Where the command line's token goes when it is allowed (#200).
+    if let Some(path) = matters_automation::cli_token::default_path() {
+        matters_ui::install_cli_token_file(path);
+    }
     // The automation interface (#203), over the same database.
     if let Some(bus) = &bus {
         if let Err(err) = matters_ui::service::serve_automation(bus, db.clone()) {

@@ -62,9 +62,16 @@ Two clients are built in, and a new install has them only, so no agent can call 
 | Client | ID | Starts with | Token |
 |---|---|---|---|
 | Links | `links` | Create, so a `matters://` link can add a task straight after install | None: the app acts as Links for the links it is given (#69). It is never given Trash or Areas; it is turned off by taking its permissions away. |
-| Command line | `command-line` | Read, not allowed | Given when the user allows it (#200) |
+| Command line | `command-line` | Read, not allowed | Allowing it writes its token to `$XDG_CONFIG_HOME/matters/cli-token`, readable by the user only, for `matters` (#69). Allowing it again writes a new one, and revoking it removes the file. |
 
 A client the user allows starts with Read only, and its token is shown once.
+
+**In preferences** (Preferences → Manage Agents and Tools…) the user:
+- allows a new client by name, and copies its token, which is shown once;
+- ticks what each client may do (Links is never offered Trash or Areas);
+- resets a client's token, revokes it, and removes a revoked client.
+
+The page says that any program with shell access, agents included, can use whatever the command line is allowed. A client's recent changes, and undoing them, come with #204.
 
 ## Items
 

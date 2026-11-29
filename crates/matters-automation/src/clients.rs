@@ -74,6 +74,11 @@ impl Permissions {
         Permissions(bits & Permissions::of(&Permission::ALL).0)
     }
 
+    /// With `permission` too.
+    pub fn with(self, permission: Permission) -> Self {
+        Permissions(self.0 | permission.bit())
+    }
+
     /// Without `permission`.
     pub fn without(self, permission: Permission) -> Self {
         Permissions(self.0 & !permission.bit())
