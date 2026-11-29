@@ -52,7 +52,8 @@ Every call carries the caller's client token as its first argument. Each client 
 The rules for tokens:
 - **Format:** a token is `matters1_` followed by 64 lower-case hex digits, which encode 32 bytes from the operating system's random generator.
 - **Storage:** the app keeps only each token's SHA-256, never the token itself. A fast hash is enough because a token has nothing to guess.
-- **Scope:** clients belong to this device and are not synced. They are kept in the app's database (`automation_clients`, decided on #200), and leaving a collection keeps them.
+- **Scope:** clients belong to this device and are not synced. They are kept in the app's database (`automation_clients`, decided on #200), and leaving a collection keeps them. Being in the database file, they travel with a copy of it: a copied or restored `matters.db` accepts the tokens this device gave out.
+- **Changed whatever sync is doing:** allowing, changing and revoking clients never waits for sync's keys, so revoking works on a device whose keyring is locked.
 - **Checked on every call:** each call looks its client up afresh, so a permission removed, or a token reset or revoked in preferences, is refused on the client's next call. A reset token is unknown from then on; a revoked one is refused as `RevokedToken` until it is reset.
 - **Fixed limits:** whatever a client is allowed, no method empties the Trash or permanently deletes anything, and the Links client never trashes or changes areas.
 

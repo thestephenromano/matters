@@ -34,6 +34,10 @@ pub struct ClientInfo {
     pub built_in: bool,
 }
 
+/// The longest name a client may have: it is shown in preferences and in
+/// the interface's refusals.
+pub const MAX_CLIENT_NAME: usize = 100;
+
 /// What a client may never be given, whatever the user chooses.
 fn never(id: &str) -> &'static [Permission] {
     match id {
@@ -112,6 +116,11 @@ impl DbClients {
         let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
         if name.is_empty() {
             return Err(refused("a client needs a name"));
+        }
+        if name.chars().count() > MAX_CLIENT_NAME {
+            return Err(refused(format!(
+                "a client's name is at most {MAX_CLIENT_NAME} characters"
+            )));
         }
         let (token, Verifier(verifier)) = Token::generate()?;
         let id = uuid::Uuid::new_v4().to_string();

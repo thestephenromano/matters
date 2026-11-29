@@ -3,8 +3,11 @@
 //! The automation interface (`matters-automation`) decides what the
 //! permission bits mean and which clients are built in; this module only
 //! keeps the rows. They are device-local: never journalled or synced, and
-//! untouched by leaving a collection. Each write still goes through the
-//! commit path, so it is refused on a handle another open took over (#45).
+//! untouched by leaving a collection. They are written with
+//! `Database::write_local`: refused on a handle another open took over
+//! (#45), but never waiting for sync keys, so revoking a client works
+//! whatever state sync is in. Being in the database file, they travel with
+//! a copy of it.
 
 use rusqlite::{params, OptionalExtension, Row};
 
@@ -77,24 +80,22 @@ impl Database {
     /// Store a new client. Its ID must be unused, and so must its
     /// verifier.
     pub fn add_automation_client(&self, client: &StoredClient) -> Result<()> {
-        self.write(
-            client.created_at,
-            |tx| {
-                tx.execute(
-                    &format!("INSERT INTO automation_clients ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"),
-                    params![
-                        client.id,
-                        client.name,
-                        client.permissions,
-                        client.verifier.as_ref().map(|v| v.as_slice()),
-                        client.revoked,
-                        client.created_at
-                    ],
-                )?;
-                Ok(())
-            },
-            |_, ()| Ok(Vec::new()),
-        )
+        self.write_local(|tx| {
+            tx.execute(
+                &format!(
+                    "INSERT INTO automation_clients ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+                ),
+                params![
+                    client.id,
+                    client.name,
+                    client.permissions,
+                    client.verifier.as_ref().map(|v| v.as_slice()),
+                    client.revoked,
+                    client.created_at
+                ],
+            )?;
+            Ok(())
+        })
     }
 
     /// Change client `id`'s permissions.
@@ -119,19 +120,15 @@ impl Database {
     }
 
     fn update_client(&self, id: &str, set: &str, args: impl rusqlite::Params) -> Result<()> {
-        self.write(
-            crate::clock::now_millis(),
-            |tx| {
-                let changed = tx.execute(
-                    &format!("UPDATE automation_clients SET {set} WHERE id = ?1"),
-                    args,
-                )?;
-                match changed {
-                    0 => Err(not_found(id)),
-                    _ => Ok(()),
-                }
-            },
-            |_, ()| Ok(Vec::new()),
-        )
+        self.write_local(|tx| {
+            let changed = tx.execute(
+                &format!("UPDATE automation_clients SET {set} WHERE id = ?1"),
+                args,
+            )?;
+            match changed {
+                0 => Err(not_found(id)),
+                _ => Ok(()),
+            }
+        })
     }
 }

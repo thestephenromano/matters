@@ -19,7 +19,7 @@ pub use clients::{Client, Clients, MemoryClients, Permission, Permissions, Token
 pub use error::Error;
 pub use items::Item;
 pub use service::{Automation, TodayEvents, LOGBOOK_LIMIT};
-pub use store::{ClientInfo, DbClients, COMMAND_LINE_CLIENT};
+pub use store::{ClientInfo, DbClients, COMMAND_LINE_CLIENT, MAX_CLIENT_NAME};
 
 /// The well-known bus name: the app's ID, as `DBusActivatable` and Flatpak
 /// require.

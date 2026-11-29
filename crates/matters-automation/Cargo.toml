@@ -25,4 +25,6 @@ uuid = { version = "1.10", features = ["v4"] }
 
 [dev-dependencies]
 matters-core = { path = "../matters-core", features = ["test-support"] }
+# A joined device, for the clients' tests.
+matters-sync = { path = "../matters-sync" }
 tempfile = "3.13"

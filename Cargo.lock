@@ -2812,6 +2812,7 @@ dependencies = [
  "jiff",
  "libcrux-sha2",
  "matters-core",
+ "matters-sync",
  "serde",
  "tempfile",
  "uuid",

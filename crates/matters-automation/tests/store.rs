@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use matters_automation::{
     Automation, DbClients, Item, Permission, Permissions, COMMAND_LINE_CLIENT, LINKS_CLIENT,
-    OBJECT_PATH,
+    MAX_CLIENT_NAME, OBJECT_PATH,
 };
 use matters_core::{Database, MattersError};
 use zbus::{connection, proxy, Connection};
@@ -223,6 +223,12 @@ fn a_client_needs_a_name_and_unknown_clients_are_refused() {
         clients.allow("   "),
         Err(MattersError::Validation(_))
     ));
+    let long = "n".repeat(MAX_CLIENT_NAME + 1);
+    assert!(matches!(
+        clients.allow(&long),
+        Err(MattersError::Validation(_))
+    ));
+    clients.allow(&"n".repeat(MAX_CLIENT_NAME)).unwrap();
     assert!(matches!(
         clients.reset("missing"),
         Err(MattersError::NotFound { .. })
@@ -235,7 +241,32 @@ fn a_client_needs_a_name_and_unknown_clients_are_refused() {
         clients.set_permissions("missing", Permissions::default()),
         Err(MattersError::NotFound { .. })
     ));
-    assert_eq!(clients.list().unwrap().len(), 2);
+    assert_eq!(clients.list().unwrap().len(), 3);
+}
+
+/// A joined device whose sync keys are not loaded yet refuses edits, but
+/// it still gets its built-in clients, so Links works from the start.
+#[test]
+fn the_built_in_clients_are_added_before_sync_resumes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("matters.db");
+    let route = matters_sync::authority::Route {
+        application: [1; 16],
+        tenant: [2; 16],
+        collection: [3; 16],
+    };
+    Database::open(&path)
+        .unwrap()
+        .create_collection(
+            &matters_core::storage::membership::MemoryKeyStore::default(),
+            route,
+        )
+        .unwrap();
+    let db = Database::open(&path).unwrap();
+    let clients = DbClients::open(db).unwrap();
+    let ids: Vec<String> = clients.list().unwrap().into_iter().map(|c| c.id).collect();
+    assert_eq!(ids, [LINKS_CLIENT, COMMAND_LINE_CLIENT]);
+    clients.revoke(COMMAND_LINE_CLIENT).unwrap();
 }
 
 #[test]
