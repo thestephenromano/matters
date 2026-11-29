@@ -111,7 +111,7 @@ Within a page, the walk is made once for each writer and goes on from where it s
 
 ## Replacement writers
 
-A writer's first record waits, as `handoff`, until this device holds the closing head of the writer it replaced: applied, or a checkpoint's covered head. A writer closed empty is passed over, so an empty intermediate writer does not bypass an earlier nonempty closing head. Only the nearest nonempty closing head is checked: the earlier ones were waited for when that head's own chain began. The wait applies whether or not the new content depends on the old in the engine, and it is drained when the head applies. If a record of the closed prefix is refused, or frozen, the head never applies, and the replacement's content waits for good. A legacy replacement (`Boundary::Unbounded`) signed no head, and nothing waits for it.
+A writer's first record waits, as `handoff`, until this device holds the closing head of the writer it replaced: applied, or a checkpoint's covered head. A writer closed empty is passed over, so an empty intermediate writer does not bypass an earlier nonempty closing head. Only the nearest nonempty closing head is checked: the earlier ones were waited for when that head's own chain began. The wait applies whether or not the new content depends on the old in the engine, and it is drained when the head applies. If a record of the closed prefix is refused, or frozen, the head never applies, and the replacement's content waits for good.
 
 ## Evidence
 

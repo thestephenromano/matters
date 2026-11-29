@@ -552,7 +552,6 @@ fn writer_start(c: &Collection, device: &DeviceKeys, key: &DeviceKeys) -> Vec<u8
                 device: device.id(),
                 incarnation: fresh(),
                 actor: u64::from_le_bytes(fresh()[..8].try_into().unwrap()),
-                previous: None,
             }),
         },
         key.signing_key(),

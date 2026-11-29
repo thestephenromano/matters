@@ -433,6 +433,46 @@ fn a_cloned_device_freezes_its_writer_lineage_and_its_records_wait() {
     assert!(authenticated);
 }
 
+/// A backup of B, restored after B wrote on: it reads B's later claim and
+/// records from the log, so the device's open writer is one it has no
+/// chain of. Its next writer hands that one off at the head it holds, as a
+/// closing frontier would: a replacement always names a closing head.
+#[test]
+fn a_restored_copy_hands_off_the_other_copys_writer_at_the_head_it_holds() {
+    let p = pair();
+    drop(p.b);
+    let backup = p.dir.path().join("b-backup.db");
+    std::fs::copy(p.dir.path().join("b.db"), &backup).unwrap();
+    let b = Database::open(p.dir.path().join("b.db")).unwrap();
+    b.resume_sync(&p.b_keys).unwrap();
+    b.add_task(&mut Task::new(id(3), "from B, after the backup", 3.0))
+        .unwrap();
+    let later = b.writer_incarnation().unwrap();
+    let sealed = records(&b).pop().unwrap();
+    let b_id = keys(&p.b_keys).id();
+    let restored = Database::open(&backup).unwrap();
+    restored.resume_sync(&p.b_keys).unwrap();
+    deliver_controls(&b, &restored, &b_id);
+    assert_eq!(restored.receive_record(&sealed).unwrap(), Received::Applied);
+    restored.claim_writer_now().unwrap();
+    let handoff = restored
+        .outgoing_controls()
+        .unwrap()
+        .into_iter()
+        .rev()
+        .find_map(|o| match parse(&o.bytes).unwrap().message.body {
+            Body::WriterHandoff(h) => Some((h, o.bytes)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(handoff.0.previous, later);
+    assert_eq!(handoff.0.closing, Some(record_hash(&sealed)));
+    // Another device admits it after B's own claims.
+    let a_id = keys(&p.a_keys).id();
+    deliver_controls(&b, &p.a, &a_id);
+    assert!(p.a.apply_control(&handoff.1, None).is_ok());
+}
+
 #[test]
 fn another_devices_envelope_is_accepted_and_stored_nowhere() {
     let p = pair();
@@ -487,13 +527,14 @@ fn a_second_definition_of_an_admitted_writer_freezes_its_lineage() {
         &matters_sync::authority::Message {
             route: route(),
             signer: a_keys.id(),
-            body: Body::WriterStart(matters_sync::authority::WriterStart {
+            body: Body::WriterHandoff(matters_sync::authority::WriterHandoff {
                 manifest: m.manifest,
                 document: m.document,
                 device: a_keys.id(),
                 incarnation,
                 actor: 7,
-                previous: Some(fresh()),
+                previous: fresh(),
+                closing: None,
             }),
         },
         a_keys.signing_key(),

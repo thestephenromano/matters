@@ -52,9 +52,9 @@ pub use identity::{
     Member, KEM_ENCAPSULATION_BYTES, KEM_KEY_LABEL, KEM_PUBLIC_KEY_BYTES, SIGNATURE_KEY_LABEL,
 };
 pub use message::{
-    encode, parse, sign, signing_bytes, Body, Boundary, Closing, EnrollmentRequest, Genesis,
-    KeyEnvelope, Membership, Message, ParsedControl, Route, WriterClaim, WriterHandoff,
-    WriterStart, MAX_CONTROL_BYTES, MAX_FRONTIER, MAX_ROSTER,
+    encode, parse, sign, signing_bytes, Body, Closing, EnrollmentRequest, Genesis, KeyEnvelope,
+    Membership, Message, ParsedControl, Route, WriterClaim, WriterHandoff, WriterStart,
+    MAX_CONTROL_BYTES, MAX_FRONTIER, MAX_ROSTER,
 };
 #[doc(hidden)]
 pub use recovery::recovery_seeds;
@@ -262,10 +262,12 @@ pub struct WriterHistory {
     pub device: Hash,
     /// The engine actor the writer's claim pinned.
     pub actor: u64,
-    /// Previous writer and how it was retired.
-    pub predecessor: Option<(Id, Boundary)>,
-    /// None: active. Otherwise how its admitted successor retired it.
-    pub closed: Option<Boundary>,
+    /// The writer this one's handoff retired, with the closing head it
+    /// signed for it (null: closed empty). None for a root.
+    pub predecessor: Option<(Id, Option<Hash>)>,
+    /// None: active. Otherwise the exact signed closing head its records
+    /// end at (null: none are admitted).
+    pub closed: Option<Option<Hash>>,
     pub frozen: bool,
 }
 
@@ -287,8 +289,9 @@ pub struct Authority {
     /// Each admitted claim by (document, device, predecessor): a second
     /// claim of one step is a competing definition.
     steps: BTreeMap<([u8; 16], Hash, Option<Id>), Id>,
-    /// The admitted successor of each retired incarnation.
-    successor_of: BTreeMap<([u8; 16], Id), Id>,
+    /// The admitted successor of each retired incarnation, with the
+    /// closing head its handoff signed.
+    successor_of: BTreeMap<([u8; 16], Id), (Id, Option<Hash>)>,
     /// Engine actors reserved per document.
     actors: BTreeSet<([u8; 16], u64)>,
     /// Signed closing-frontier entries by (document, incarnation): the
@@ -825,9 +828,9 @@ impl Authority {
         self.steps
             .insert((document, claim.device, predecessor), claim.incarnation);
         self.actors.insert((document, claim.actor));
-        if let Some(prev) = predecessor {
+        if let Some((prev, head)) = claim.previous {
             self.successor_of
-                .insert((document, prev), claim.incarnation);
+                .insert((document, prev), (claim.incarnation, head));
         }
         self.lineages.insert(
             lineage,
@@ -889,19 +892,12 @@ impl Authority {
         }
         let mut at = incarnation;
         let mut bound = None;
-        while let Some(next) = self.successor_of.get(&(document, at)) {
-            let Some((_, Boundary::Closed(head))) = self
-                .writers
-                .get(&(document, *next))
-                .and_then(|w| w.claim.previous)
-            else {
-                break;
-            };
+        while let Some(&(next, head)) = self.successor_of.get(&(document, at)) {
             let bound = *bound.get_or_insert(head);
-            if named(next).is_some() {
+            if named(&next).is_some() {
                 return Admission::Closed(bound);
             }
-            at = *next;
+            at = next;
         }
         Admission::Revoked
     }
@@ -911,14 +907,12 @@ impl Authority {
             self.admission(document, incarnation, c)
         });
         let closed = match admission {
-            Admission::Closed(head) => Some(Boundary::Closed(head)),
-            Admission::Revoked => Some(Boundary::Closed(None)),
+            Admission::Closed(head) => Some(head),
+            Admission::Revoked => Some(None),
             Admission::Open => self
                 .successor_of
                 .get(&(document, incarnation))
-                .and_then(|next| self.writers.get(&(document, *next)))
-                .and_then(|next| next.claim.previous)
-                .map(|(_, boundary)| boundary),
+                .map(|&(_, head)| head),
         };
         WriterHistory {
             device: w.claim.device,
@@ -965,13 +959,7 @@ impl Authority {
                     .is_some_and(|(d, _)| *d == w.claim.device)
             })
             .filter(|((_, incarnation), _)| {
-                !matches!(
-                    self.successor_of
-                        .get(&(document, *incarnation))
-                        .and_then(|next| self.writers.get(&(document, *next)))
-                        .and_then(|next| next.claim.previous),
-                    Some((_, Boundary::Closed(_)))
-                )
+                !self.successor_of.contains_key(&(document, *incarnation))
             })
             .map(|((_, incarnation), w)| (w.claim.device, *incarnation))
             .collect()

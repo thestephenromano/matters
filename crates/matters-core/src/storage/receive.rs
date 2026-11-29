@@ -56,7 +56,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use matters_sync::authority::{self, Boundary, EpochKey, Hash, Member, WriterHistory};
+use matters_sync::authority::{self, EpochKey, Hash, Member, WriterHistory};
 use matters_sync::checkpoint::{Cursor, Sealed};
 use matters_sync::record::{self as sealed_record, record_hash};
 use matters_sync::wire;
@@ -421,7 +421,7 @@ fn locally_frozen(conn: &Connection, author: &Hash) -> Result<bool> {
 /// signed before one) set it. A member's own handoff decides nothing
 /// about its fork.
 fn recovered(joined: &Joined, history: Option<&WriterHistory>, author: &Hash) -> Option<Hash> {
-    let Some(Boundary::Closed(Some(closing))) = history?.closed else {
+    let Some(Some(closing)) = history?.closed else {
         return None;
     };
     let member = roster_at(joined, &joined.authority.manifest())
@@ -558,19 +558,16 @@ fn handoff_gate(
         let Ok(h) = joined.authority.writer_history(HOME_DOCUMENT, incarnation) else {
             break;
         };
-        match h.closed {
-            Some(Boundary::Closed(Some(head))) => {
-                if holds_record(tx, &incarnation, &head)? {
-                    break;
-                }
-                let mut awaits = incarnation.to_vec();
-                awaits.extend(head);
-                return Ok(Some(awaits));
+        // An earlier writer is closed: its successor's handoff names it.
+        if let Some(Some(head)) = h.closed {
+            if holds_record(tx, &incarnation, &head)? {
+                break;
             }
-            Some(Boundary::Closed(None)) => earlier = h.predecessor.map(|(id, _)| id),
-            // A legacy replacement signed no closing head to wait for.
-            _ => break,
+            let mut awaits = incarnation.to_vec();
+            awaits.extend(head);
+            return Ok(Some(awaits));
         }
+        earlier = h.predecessor.map(|(id, _)| id);
     }
     Ok(None)
 }
@@ -784,7 +781,7 @@ fn attempt_facts(cx: &mut Page, bytes: &[u8], f: &Facts, kept: bool) -> Result<A
     // once this device holds that head, or holds anything when the chain
     // closed empty. A removed device may have signed on before it learnt
     // of its removal, so that is no fork: the record is kept, never applied.
-    if let Some(Boundary::Closed(closing)) = history.as_ref().and_then(|h| h.closed) {
+    if let Some(closing) = history.as_ref().and_then(|h| h.closed) {
         let past = match closing {
             None => true,
             Some(c) => head == Some(c) || holds_record(tx, &f.incarnation, &c)?,

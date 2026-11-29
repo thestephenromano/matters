@@ -360,7 +360,6 @@ impl World {
                             device: self.c.id(),
                             incarnation: fresh(),
                             actor: 3,
-                            previous: None,
                         },
                     ),
                 },

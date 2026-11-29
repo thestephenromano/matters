@@ -348,6 +348,17 @@ fn held_head(conn: &Connection, held: &[SignedRecord], incarnation: &Id) -> Resu
     Ok(head)
 }
 
+/// The head of `incarnation`'s chain this device holds, as a closing
+/// frontier would close it at: what it applied, or a checkpoint covered,
+/// followed through the signed records it keeps waiting.
+pub(super) fn held_chain_head(
+    conn: &Connection,
+    authority: &Authority,
+    incarnation: &Id,
+) -> Result<Option<Hash>> {
+    held_head(conn, &held_records(conn, authority, &[])?, incarnation)
+}
+
 fn not_resumed() -> MattersError {
     MattersError::Validation("sync is not resumed".into())
 }

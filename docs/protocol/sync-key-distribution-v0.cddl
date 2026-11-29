@@ -24,8 +24,10 @@ closing = [device: hash48, document: id16, incarnation: id32, closing-head: hash
 ; key-commitment = SHA-384(canonical CBOR of
 ;   ["matters-sync/v0/epoch-key-commitment", "matters-sync-pq-v0", application, tenant, collection,
 ;    generation, epoch, content-key32])
+; A device's first writer for a document: a root, whose sixth field is null.
+; A writer that replaces another names its closing head: a writer-handoff.
 writer-start = [prefix, "writer_start", route, signer: hash48,
-  [manifest: hash48, document: id16, device: hash48, incarnation: id32, actor: u64, previous: id32 / null]]
+  [manifest: hash48, document: id16, device: hash48, incarnation: id32, actor: u64, previous: null]]
 writer-handoff = [prefix, "writer_handoff", route, signer: hash48,
   [manifest: hash48, document: id16, device: hash48, incarnation: id32, actor: u64,
    previous: id32, closing-head: hash48 / null]]

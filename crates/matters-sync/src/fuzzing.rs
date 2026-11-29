@@ -219,7 +219,6 @@ fn writing() -> &'static Writing {
                     device: f.device.id(),
                     incarnation,
                     actor: WRITER_ACTOR,
-                    previous: None,
                 }),
             },
             f.device.signing_key(),
