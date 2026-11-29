@@ -147,6 +147,8 @@ function run(t, view, look, name) {
 
     popup("quickFindDialog", p => p.open());
     popup("preferencesDialog", p => p.open());
+    popup("automationDialog", p => p.open());
+    popup("automationTokenDialog", p => p.show(name("agent"), name("token")));
     popup("syncDialog", p => p.open());
     popup("syncLeaveDialog", p => p.open());
     popup("tagsDialog", p => p.open());

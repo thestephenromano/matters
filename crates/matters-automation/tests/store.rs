@@ -165,6 +165,22 @@ fn changes_made_in_preferences_apply_on_the_next_call() {
     let again = clients.reset(&id).unwrap();
     assert_eq!(inbox(&client, new.as_str()), "UnknownToken");
     assert_eq!(inbox(&client, again.as_str()), "ok");
+
+    // Removed only once revoked; then its token is unknown.
+    assert!(matches!(
+        clients.remove(&id),
+        Err(MattersError::Validation(_))
+    ));
+    clients.revoke(&id).unwrap();
+    clients.remove(&id).unwrap();
+    assert_eq!(inbox(&client, again.as_str()), "UnknownToken");
+    assert!(clients.list().unwrap().iter().all(|c| c.id != id));
+    for built_in in [LINKS_CLIENT, COMMAND_LINE_CLIENT] {
+        assert!(matches!(
+            clients.remove(built_in),
+            Err(MattersError::Validation(_))
+        ));
+    }
 }
 
 #[test]
@@ -279,6 +295,13 @@ fn permissions_round_trip_as_bits() {
     ] {
         assert_eq!(Permissions::from_bits(set.bits()), set);
     }
+    let read = Permissions::of(&[Permission::Read]);
+    assert_eq!(
+        read.with(Permission::Trash),
+        Permissions::of(&[Permission::Read, Permission::Trash])
+    );
+    assert_eq!(read.with(Permission::Read), read);
+    assert_eq!(read.without(Permission::Create), read);
     // Bits no permission uses are dropped.
     assert_eq!(
         Permissions::from_bits(0xff),
@@ -294,5 +317,105 @@ fn permissions_round_trip_as_bits() {
             Permission::Organise,
             Permission::Areas
         ]
+    );
+}
+
+#[test]
+fn allowing_the_command_line_writes_its_token_file_and_revoking_removes_it() {
+    use matters_automation::cli_token;
+    use std::os::unix::fs::PermissionsExt;
+    let db = Database::open_in_memory().unwrap();
+    let (_service, client) = serve(&db);
+    let clients = DbClients::open(db.clone()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config").join("matters").join("cli-token");
+    assert_eq!(cli_token::read(&file).unwrap(), None);
+
+    clients.allow_command_line(&file).unwrap();
+    let token = cli_token::read(&file)
+        .unwrap()
+        .expect("the token file is written");
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "readable by this user only");
+    assert_eq!(inbox(&client, &token), "ok");
+
+    // Allowing it again gives it a new token, and the file follows.
+    clients.allow_command_line(&file).unwrap();
+    let again = cli_token::read(&file).unwrap().unwrap();
+    assert_ne!(again, token);
+    assert_eq!(inbox(&client, &token), "UnknownToken");
+    assert_eq!(inbox(&client, &again), "ok");
+
+    clients.revoke_command_line(&file).unwrap();
+    assert_eq!(
+        cli_token::read(&file).unwrap(),
+        None,
+        "the token file is removed"
+    );
+    assert_eq!(inbox(&client, &again), "RevokedToken");
+    // Revoking what is already gone is fine.
+    clients.revoke_command_line(&file).unwrap();
+}
+
+#[test]
+fn a_token_file_that_cannot_be_written_leaves_the_command_line_revoked() {
+    let db = Database::open_in_memory().unwrap();
+    let clients = DbClients::open(db.clone()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    // A file where the directory should be.
+    let blocker = dir.path().join("matters");
+    std::fs::write(&blocker, "not a directory").unwrap();
+    assert!(clients
+        .allow_command_line(&blocker.join("cli-token"))
+        .is_err());
+    let cli = &clients.list().unwrap()[1];
+    assert_eq!(cli.id, COMMAND_LINE_CLIENT);
+    assert!(!cli.allowed);
+}
+
+#[test]
+fn the_command_line_finds_a_token_a_host_or_a_flatpak_install_wrote() {
+    use matters_automation::cli_token;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let config = home.join(".config");
+    let paths = cli_token::candidates(Some(&config), Some(&home));
+    assert_eq!(
+        paths,
+        [
+            config.join("matters/cli-token"),
+            home.join(".var/app/io.github.thestephenromano.Matters/config/matters/cli-token"),
+        ]
+    );
+    // Inside the Flatpak the app's configuration directory is the
+    // sandbox's: what it writes there is the second place the host's
+    // command line looks.
+    let sandbox = home.join(".var/app/io.github.thestephenromano.Matters/config");
+    let (token, _) = matters_automation::Token::generate().unwrap();
+    cli_token::write(&cli_token::candidates(Some(&sandbox), None)[0], &token).unwrap();
+    assert_eq!(cli_token::read(&paths[0]).unwrap(), None);
+    assert_eq!(
+        cli_token::read(&paths[1]).unwrap().as_deref(),
+        Some(token.as_str())
+    );
+}
+
+#[test]
+fn a_failed_write_leaves_no_token_on_disk() {
+    use matters_automation::cli_token;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("matters").join("cli-token");
+    // A directory where the token file should be: the rename fails.
+    std::fs::create_dir_all(file.join("in-the-way")).unwrap();
+    let (token, _) = matters_automation::Token::generate().unwrap();
+    assert!(cli_token::write(&file, &token).is_err());
+    let left: Vec<_> = std::fs::read_dir(file.parent().unwrap())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(
+        left,
+        ["cli-token"],
+        "only what was in the way: no partial token"
     );
 }

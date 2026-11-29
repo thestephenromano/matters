@@ -119,6 +119,36 @@ impl Database {
         self.update_client(id, "revoked = 1", params![id])
     }
 
+    /// Forget client `id`, if it can't call: it has no token, or its token
+    /// is revoked. The condition is part of the delete, so it holds however
+    /// many callers there are; a client that can still call is refused.
+    pub fn remove_automation_client(&self, id: &str) -> Result<()> {
+        self.write_local(|tx| {
+            let removed = tx.execute(
+                "DELETE FROM automation_clients
+                 WHERE id = ?1 AND (verifier IS NULL OR revoked = 1)",
+                params![id],
+            )?;
+            if removed > 0 {
+                return Ok(());
+            }
+            let exists = tx
+                .query_row(
+                    "SELECT 1 FROM automation_clients WHERE id = ?1",
+                    params![id],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            match exists {
+                true => Err(MattersError::Validation(
+                    "revoke a client before removing it".into(),
+                )),
+                false => Err(not_found(id)),
+            }
+        })
+    }
+
     fn update_client(&self, id: &str, set: &str, args: impl rusqlite::Params) -> Result<()> {
         self.write_local(|tx| {
             let changed = tx.execute(
