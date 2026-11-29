@@ -228,6 +228,27 @@ impl Database {
         })
     }
 
+    /// Write rows that belong to this device alone and are outside the
+    /// sync engine (automation clients, #200): one transaction, refused
+    /// on a handle another open took over (#45), but never applied to the
+    /// engine, journalled or sealed. So it needs no sync keys: a joined
+    /// device whose keys are not loaded yet (or whose keyring is locked)
+    /// can still change them.
+    pub(crate) fn write_local<T>(
+        &self,
+        apply: impl FnOnce(&Transaction<'_>) -> Result<T>,
+    ) -> Result<T> {
+        self.with_sealing(|conn, _, keys| {
+            let tx = conn.transaction()?;
+            if let Some(sealing) = keys.sealing.as_ref() {
+                super::sealing::fence(&tx, sealing)?;
+            }
+            let value = apply(&tx)?;
+            tx.commit()?;
+            Ok(value)
+        })
+    }
+
     /// [`Self::batch`], at most once per request ID: a caller that may
     /// retry (a call that timed out after its batch committed) names the
     /// request with `request` and gives a digest of what it asks for.

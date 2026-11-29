@@ -1,5 +1,6 @@
 mod batch;
 pub use batch::{Writer, MAX_BATCH_BYTES};
+pub mod automation_clients;
 pub mod checkpoint;
 pub mod db;
 pub mod enrollment;

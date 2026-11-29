@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use matters_automation::{Automation, MemoryClients, BUS_NAME, OBJECT_PATH};
+use matters_automation::{Automation, Clients, DbClients, MemoryClients, BUS_NAME, OBJECT_PATH};
 use matters_core::Database;
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::{interface, Connection, OwnedVariant, Variant};
@@ -190,11 +190,19 @@ pub async fn claim_on(address: Option<&str>, background: bool) -> zbus::Result<C
     Ok(Claim::Running)
 }
 
-/// Serve the automation interface over the app's database. No client is
-/// allowed until preferences can allow one (#200): agent access is off on a
-/// new install, so every call is refused with `UnknownToken`.
+/// Serve the automation interface over the app's database, to the clients
+/// this device allows (#200). A new install allows none over D-Bus: agent
+/// access is off until the user allows a client in preferences. If the
+/// clients can't be read, none is allowed.
 pub fn serve_automation(conn: &Connection, db: Database) -> zbus::Result<()> {
-    let automation = Automation::new(db, Arc::new(MemoryClients::default()))
+    let clients: Arc<dyn Clients> = match DbClients::open(db.clone()) {
+        Ok(clients) => Arc::new(clients),
+        Err(err) => {
+            eprintln!("matters: automation clients could not be read, so none is allowed: {err}");
+            Arc::new(MemoryClients::default())
+        }
+    };
+    let automation = Automation::new(db, clients)
         .with_activity(touch)
         .with_changed(changed);
     zbus::block_on(conn.object_server().at(OBJECT_PATH, automation))?;

@@ -28,7 +28,7 @@ pub enum Permission {
 }
 
 impl Permission {
-    const ALL: [Permission; 5] = [
+    pub const ALL: [Permission; 5] = [
         Permission::Read,
         Permission::Create,
         Permission::Organise,
@@ -62,6 +62,29 @@ impl Permissions {
 
     pub fn allows(self, permission: Permission) -> bool {
         self.0 & permission.bit() != 0
+    }
+
+    /// The set as stored: one bit per [`Permission`].
+    pub fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// A stored set. Bits no permission uses are dropped.
+    pub fn from_bits(bits: u8) -> Self {
+        Permissions(bits & Permissions::of(&Permission::ALL).0)
+    }
+
+    /// Without `permission`.
+    pub fn without(self, permission: Permission) -> Self {
+        Permissions(self.0 & !permission.bit())
+    }
+
+    /// Each permission in the set, in [`Permission::ALL`] order.
+    pub fn list(self) -> Vec<Permission> {
+        Permission::ALL
+            .into_iter()
+            .filter(|p| self.allows(*p))
+            .collect()
     }
 }
 
