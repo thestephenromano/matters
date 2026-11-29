@@ -1,0 +1,218 @@
+{
+  "date": "2026-11-29",
+  "issue": 45,
+  "what": "Same-host cost of the engine checker's decoding (matters_core::crdt::isolation::decode, which is the receiver's own decoding of a member's engine bytes and more) for the largest honest updates and for honest snapshots of growing collections, from which the checker's budgets are chosen, re-measured after the upgrade from Loro 1.18.0 to 1.19.1",
+  "source_commit": "branch deps/loro-1.19.1, built on da91594 with loro 1.19.1 (loro-internal 1.19.2); the example and the decoding it measures are unchanged from the 2026-11-23 record",
+  "command": [
+    "cargo",
+    "run",
+    "--release",
+    "-p",
+    "matters-core",
+    "--example",
+    "engine_budget",
+    "--",
+    "<scratch directory>"
+  ],
+  "method": "Each blob is written to a file and decoded in a fresh process, which reads it first, as the checker's child does. address_space_growth is VmPeak after decoding less VmSize before it: what RLIMIT_AS must allow on top of the child's own address space. resident_peak is VmHWM, the whole process included. cpu_seconds is user and system time from /proc/self/stat, in 10 ms ticks.",
+  "host": {
+    "name": "betelgeuse",
+    "cpu": "Intel(R) Core(TM) i9-10920X CPU @ 3.50GHz",
+    "logical_cpus": 23,
+    "memory_kb": 65529560,
+    "kernel": "Linux 7.3.4-200.fc44.x86_64",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "loro": "1.19.1 (loro-internal 1.19.2, loro-kv-store 1.19.1)",
+    "conditions": "shared development host with other sessions building (load average about 30 to 36 on 23 logical CPUs during the runs); no CPU pinning; one run per workload, so wall time is not a measure of the decoding alone"
+  },
+  "workloads": {
+    "update-creates": "one commit creating tasks with titles only, as large as fits in 1 MiB (MAX_PLAINTEXT_BYTES)",
+    "update-notes": "one commit creating a task with notes of about 1 MiB",
+    "update-renames": "one commit creating a task and renaming it again and again, as many times as fit in 1 MiB",
+    "update-moves": "one commit creating tasks and moving each to the top, as many as fit in 1 MiB",
+    "snapshot-words-N": "N tasks, each created in its own commit with 1 KiB notes of varied words; every second renamed and every tenth completed, each its own commit",
+    "snapshot-repeated-N": "as snapshot-words-N, with notes of 1 KiB of one repeated letter, which LZ4 compresses furthest",
+    "snapshot-titles-N": "as snapshot-words-N, with no notes"
+  },
+  "runs": [
+    {
+      "workload": "update-creates",
+      "bytes": 1048386,
+      "address_space_growth_bytes": 34050048,
+      "resident_peak_bytes": 41295872,
+      "cpu_seconds": 0.19,
+      "wall_seconds": 0.2
+    },
+    {
+      "workload": "update-notes",
+      "bytes": 1047990,
+      "address_space_growth_bytes": 3162112,
+      "resident_peak_bytes": 11374592,
+      "cpu_seconds": 0.0,
+      "wall_seconds": 0.02
+    },
+    {
+      "workload": "update-renames",
+      "bytes": 1048575,
+      "address_space_growth_bytes": 64217088,
+      "resident_peak_bytes": 72552448,
+      "cpu_seconds": 0.4,
+      "wall_seconds": 0.42
+    },
+    {
+      "workload": "update-moves",
+      "bytes": 1048569,
+      "address_space_growth_bytes": 34291712,
+      "resident_peak_bytes": 41992192,
+      "cpu_seconds": 0.21,
+      "wall_seconds": 0.37
+    },
+    {
+      "workload": "snapshot-words-1000",
+      "bytes": 1212963,
+      "address_space_growth_bytes": 16195584,
+      "resident_peak_bytes": 24453120,
+      "cpu_seconds": 0.05,
+      "wall_seconds": 0.12
+    },
+    {
+      "workload": "snapshot-repeated-1000",
+      "bytes": 337350,
+      "address_space_growth_bytes": 15265792,
+      "resident_peak_bytes": 22446080,
+      "cpu_seconds": 0.04,
+      "wall_seconds": 0.07
+    },
+    {
+      "workload": "snapshot-titles-1000",
+      "bytes": 155574,
+      "address_space_growth_bytes": 10752000,
+      "resident_peak_bytes": 17629184,
+      "cpu_seconds": 0.03,
+      "wall_seconds": 0.07
+    },
+    {
+      "workload": "snapshot-words-10000",
+      "bytes": 12250903,
+      "address_space_growth_bytes": 131907584,
+      "resident_peak_bytes": 148107264,
+      "cpu_seconds": 0.9,
+      "wall_seconds": 1.12
+    },
+    {
+      "workload": "snapshot-repeated-10000",
+      "bytes": 3498567,
+      "address_space_growth_bytes": 123166720,
+      "resident_peak_bytes": 129908736,
+      "cpu_seconds": 0.8,
+      "wall_seconds": 0.87
+    },
+    {
+      "workload": "snapshot-titles-10000",
+      "bytes": 1665438,
+      "address_space_growth_bytes": 90136576,
+      "resident_peak_bytes": 95469568,
+      "cpu_seconds": 0.64,
+      "wall_seconds": 1.07
+    },
+    {
+      "workload": "snapshot-words-50000",
+      "bytes": 61390255,
+      "address_space_growth_bytes": 618938368,
+      "resident_peak_bytes": 678174720,
+      "cpu_seconds": 6.109999999999999,
+      "wall_seconds": 7.63
+    },
+    {
+      "workload": "snapshot-repeated-50000",
+      "bytes": 17684035,
+      "address_space_growth_bytes": 575242240,
+      "resident_peak_bytes": 587722752,
+      "cpu_seconds": 5.63,
+      "wall_seconds": 6.46
+    },
+    {
+      "workload": "snapshot-titles-50000",
+      "bytes": 8612887,
+      "address_space_growth_bytes": 409473024,
+      "resident_peak_bytes": 411148288,
+      "cpu_seconds": 4.82,
+      "wall_seconds": 5.42
+    },
+    {
+      "workload": "snapshot-words-100000",
+      "bytes": 122582532,
+      "address_space_growth_bytes": 1241255936,
+      "resident_peak_bytes": 1348157440,
+      "cpu_seconds": 13.51,
+      "wall_seconds": 17.87
+    },
+    {
+      "workload": "snapshot-repeated-100000",
+      "bytes": 35180631,
+      "address_space_growth_bytes": 1153810432,
+      "resident_peak_bytes": 1173147648,
+      "cpu_seconds": 12.43,
+      "wall_seconds": 15.28
+    },
+    {
+      "workload": "snapshot-titles-100000",
+      "bytes": 17212983,
+      "address_space_growth_bytes": 812916736,
+      "resident_peak_bytes": 813264896,
+      "cpu_seconds": 11.04,
+      "wall_seconds": 13.35
+    }
+  ],
+  "compared_with": {
+    "record": "sync-engine-budget-2026-11-23.json (Loro 1.18.0, same host and command)",
+    "bytes": "every workload's blob has the same size on both versions",
+    "updates": "update-renames took 61.2 MiB against 48.5 MiB on 1.18.0; the other updates are within 1 MiB; processor time is within 0.02 s",
+    "snapshots": "on 1.18.0, snapshots of 10,000 tasks or more took 0.3% to 2.3% more address space and 1.6% to 15% more processor time than here"
+  },
+  "hostile_update": {
+    "input": "bomb(5, n) from crates/matters-core/tests/engine_isolation.rs: one change by actor 5 that declares a counter and Lamport range of n ops, filled by op columns of one run of n deletions of one map key, each one op long, as Loro 1.19 requires (loro-dev/loro#1319)",
+    "method": "decoded in a release-built test process: LoroDoc::decode_import_blob_meta(blob, true) (metadata) or LoroDoc::import into an empty document (import), with address_space_growth and cpu_seconds read as above",
+    "runs": [
+      {
+        "n": 1000000,
+        "bytes": 94,
+        "decode": "metadata",
+        "address_space_growth_mib": 64.0,
+        "cpu_seconds": 0.25
+      },
+      {
+        "n": 2000000,
+        "bytes": 98,
+        "decode": "metadata",
+        "address_space_growth_mib": 168.0,
+        "cpu_seconds": 0.48
+      },
+      {
+        "n": 2000000,
+        "bytes": 98,
+        "decode": "import",
+        "address_space_growth_mib": 220.3,
+        "cpu_seconds": 0.73
+      },
+      {
+        "n": 30000000,
+        "bytes": 100,
+        "decode": "metadata",
+        "address_space_growth_mib": 3136.0,
+        "cpu_seconds": 7.22
+      }
+    ],
+    "on_1.18.0": "the 98-byte update of 3x10^7 zero-length map deletions (docs/SYNC_CHECKPOINTS.md, Limits) took 3.9 GiB and 12 s to decode its metadata; Loro 1.19.1 refuses it as corrupt, since a deletion's length must be 1"
+  },
+  "budgets": {
+    "update": "256 MiB of address space and 10 s of processor time per update, unchanged; the most an honest update took is 61.2 MiB and 0.40 s (update-renames): 4.2 and 25 times that",
+    "snapshot": "512 MiB plus 96 MiB per MiB of snapshot, and 10 s plus 2 s per MiB, unchanged; the most memory for its size was snapshot-titles-100000 (16.4 MiB, 775 MiB, 11.0 s), allowed 2,144 MiB and 44 s: 2.8 and 4.0 times that",
+    "both": "the wall clock allows the start, and each blob 20 s beyond twice its processor budget; no budget is more than half the machine's memory"
+  },
+  "findings": [
+    "The budgets keep their headroom on Loro 1.19.1, so they are unchanged.",
+    "Memory still grows with the collection, not the snapshot's bytes: about 8 KiB per task without notes and 11 to 12 KiB with 1 KiB notes.",
+    "The hostile update still costs about 110 bytes and 0.24 us per declared op to decode its metadata, so it reaches the 256 MiB update budget at about 2x10^6 ops."
+  ]
+}

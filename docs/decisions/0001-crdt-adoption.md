@@ -210,3 +210,9 @@ Any difference aborts it, and the original rows stay exactly as they were. A cra
 - refusing a device with its own data, then setting it aside, joining and importing only what is new;
 - a crash before the commit leaving the original;
 - a newer schema being refused.
+
+### Upgraded to 1.19.1 (2026-11-29)
+
+`matters-core` now pins `loro = "=1.19.1"`, which resolves `loro-internal` 1.19.2, `loro-kv-store` 1.19.1 and `loro-common` and `loro-delta` 1.19.0. Their checksums, sources and licences (all MIT) are in [the dependency evidence](../evidence/sync-dependencies-2026-11-29.json). The adoption text above records the 1.18 evaluation and is unchanged; the prototype under `experiments/sync-prototype` keeps its own 1.18.0 lockfile and evidence.
+
+The reason is receiving. Loro 1.19 refuses an import whose op lengths disagree with the ops' content ([loro-dev/loro#1319](https://github.com/loro-dev/loro/pull/1319)). That refuses outright the 98-byte update of zero-length map deletions measured under [Limits](../SYNC_CHECKPOINTS.md#limits). It does not bound decoding: a change can still declare a large counter range and fill it from a run-length op column, so the engine checker stays ([SYNC_DURABLE_RECEIVE.md](../SYNC_DURABLE_RECEIVE.md#engine-resources)). The binary update and snapshot formats are unchanged: the snapshots the [engine budget record](../evidence/sync-engine-budget-2026-11-29.json) measured encode to the same sizes as on 1.18.0. Matters never sets tree jitter, and Loro's default remains zero, so sibling positions are generated as before.

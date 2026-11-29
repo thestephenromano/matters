@@ -4,11 +4,11 @@
 //! test harness (`harness = false`), its tests one after another.
 //!
 //! The hostile input is an engine update a member can sign: one change
-//! whose op columns run-length encode `n` zero-length map deletions, which
-//! read no value bytes (docs/SYNC_CHECKPOINTS.md, "Limits"). Under 100
-//! bytes for any `n`, it costs Loro about 130 bytes of memory per op to
-//! decode. The budgets here are deliberately low, so a small `n` exceeds
-//! them quickly.
+//! that declares a range of `n` operations, filled by op columns that
+//! run-length encode `n` map deletions, which read no value bytes
+//! (docs/SYNC_CHECKPOINTS.md, "Limits"). Under 100 bytes for any `n`, it
+//! costs Loro over 100 bytes of memory per op to decode. The budgets here
+//! are deliberately low, so a small `n` exceeds them quickly.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -110,10 +110,12 @@ fn take_varint(bytes: &mut &[u8]) -> u64 {
 
 const LORO_SEED: u32 = u32::from_le_bytes(*b"LORO");
 
-/// An update by `peer` of one change holding `n` zero-length deletions of
-/// one map key. It is Loro's own encoding of a single deletion, with the
-/// op columns (four run-length columns of one run each) rewritten to say
-/// `n`, and the checksum set again.
+/// An update by `peer` of one change holding `n` deletions of one map key.
+/// It is Loro's own encoding of a single deletion, with the change's
+/// counter and Lamport ranges and the op columns (four run-length columns
+/// of one run each) rewritten to say `n`, and the checksum set again. Each
+/// op is one long, as Loro 1.19 requires of a deletion (loro-dev/loro#1319),
+/// so the ops fill the range the change declares.
 fn bomb(peer: u64, n: u64) -> Vec<u8> {
     let doc = loro::LoroDoc::new();
     doc.set_peer_id(peer).unwrap();
@@ -133,11 +135,18 @@ fn bomb(peer: u64, n: u64) -> Vec<u8> {
     let mut body = &honest[22..];
     let len = take_varint(&mut body) as usize;
     assert_eq!(len, body.len(), "one block");
-    // The block (postcard): five counts, then eight byte strings, the
+    // The block (postcard): five counts (first counter, counter range,
+    // first Lamport, Lamport range, changes), then eight byte strings, the
     // sixth of them the op columns.
     let mut block = Vec::new();
-    for _ in 0..5 {
-        put_varint(&mut block, take_varint(&mut body));
+    for count in 0..5 {
+        let value = take_varint(&mut body);
+        if count == 1 || count == 3 {
+            assert_eq!(value, 1, "one op's range");
+            put_varint(&mut block, n);
+        } else {
+            put_varint(&mut block, value);
+        }
     }
     for field in 0..8 {
         let len = take_varint(&mut body) as usize;
@@ -149,9 +158,9 @@ fn bomb(peer: u64, n: u64) -> Vec<u8> {
             continue;
         }
         // Container (delta), key (delta), value kind (8: a deletion),
-        // length: each one run of `n`, its count zigzag-encoded.
+        // length (1): each one run of `n`, its count zigzag-encoded.
         let mut ops = vec![1, 4];
-        for value in [0, 0, 8, 0] {
+        for value in [0, 0, 8, 1] {
             let mut column = Vec::new();
             put_varint(&mut column, 2 * n);
             column.push(value);
@@ -231,7 +240,8 @@ fn the_bomb_decodes_in_process_with_a_small_count() {
     let small = bomb(5, 3);
     let meta = loro::LoroDoc::decode_import_blob_meta(&small, true).unwrap();
     assert_eq!(meta.change_num, 1);
-    assert!(meta.partial_end_vv.contains_key(&5));
+    // The insertion it follows, then its three deletions.
+    assert_eq!(meta.partial_end_vv.get(&5), Some(&4));
     assert!(bomb(5, OPS).len() < 100);
 }
 
