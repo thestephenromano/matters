@@ -1,0 +1,222 @@
+{
+ "observed_on": "2026-11-29",
+ "matters_source_commit": "da91594 (origin/main), upgraded on branch deps/loro-1.19.1",
+ "supersedes_for_loro": "sync-dependencies-2026-11-18.json recorded loro 1.18.0 for ADR 0001; that record is unchanged",
+ "method": "cargo update -p loro --precise 1.19.1 in the workspace and fuzz/ lockfiles. For each crate that moved, the SHA-256 of the .crate archive cargo downloaded matched the checksum in Cargo.lock and the version-specific crates.io API response. The source revision is the packaged .cargo_vcs_info.json. The listed files were read and hashed. The upstream commits named in upstream_changes were confirmed ancestors of loro 1.19.1's packaged revision with the GitHub compare API. Matters was built and its matters-core, matters-sync, matters-sync-client and matters-sync-app tests run against this graph.",
+ "resolution": "loro =1.19.1 requires loro-internal ^1.19.2, loro-kv-store ^1.19.1 and loro-common ^1.19.0; loro-internal 1.19.2 requires loro-delta ^1.19.0. loro-rle 1.6.0, loro_fractional_index 1.18.0, loro-thunderdome 0.6.2, serde_columnar 0.3.14 and postcard 1.1.3 (with heapless 0.7) are unchanged. No crate was added to the workspace graph.",
+ "crates": [
+  {
+   "name": "loro",
+   "version": "1.19.1",
+   "sha256": "b586d4a540ccbb17d45125517ff83d738a561257b6b195353fd0b8b4bb190000",
+   "license": "MIT",
+   "rust_version": null,
+   "published": "2026-11-24T15:22:36.038954Z",
+   "source_archive": "https://static.crates.io/crates/loro/loro-1.19.1.crate",
+   "repository": "https://github.com/loro-dev/loro/",
+   "vcs": {
+    "git": {
+     "sha1": "449f677e3c6239eef32fae76707b324e3e921ea8"
+    },
+    "path_in_vcs": "crates/loro"
+   },
+   "api_metadata": "https://crates.io/api/v1/crates/loro/1.19.1",
+   "archive_checksum_verified": true,
+   "cargo_lock_checksum_matches": true,
+   "build_tested_in_matters": true,
+   "inspected_files": [
+    {
+     "path": "Cargo.toml.orig",
+     "sha256": "a801a9a3b8885f77339e0f6b3b108cbb21daef7ec8508986f2b232ddc56540cc"
+    },
+    {
+     "path": "src/lib.rs",
+     "sha256": "e3f146a6a6ef5d8e73a75276ca4573b2aa982f9b17ab2d9f4203075929e9b5e0"
+    },
+    {
+     "path": "README.md",
+     "sha256": "871173a5f0125b01d87d5424ec9d9b7e62f537f26349abf26a2c241a96f9bef6"
+    }
+   ]
+  },
+  {
+   "name": "loro-internal",
+   "version": "1.19.2",
+   "sha256": "e9ebc2a8d21db73a1b13b618cd4409f0962116c724c360e5213ec2bb5cc45b08",
+   "license": "MIT",
+   "rust_version": null,
+   "published": "2026-11-24T15:22:33.521224Z",
+   "source_archive": "https://static.crates.io/crates/loro-internal/loro-internal-1.19.2.crate",
+   "repository": "https://github.com/loro-dev/loro/",
+   "vcs": {
+    "git": {
+     "sha1": "449f677e3c6239eef32fae76707b324e3e921ea8"
+    },
+    "path_in_vcs": "crates/loro-internal"
+   },
+   "api_metadata": "https://crates.io/api/v1/crates/loro-internal/1.19.2",
+   "archive_checksum_verified": true,
+   "cargo_lock_checksum_matches": true,
+   "build_tested_in_matters": true,
+   "inspected_files": [
+    {
+     "path": "Cargo.toml.orig",
+     "sha256": "d14061b07da2f0ffd5f4586806435c7059c9605530be887e85f896b3313e5c85"
+    },
+    {
+     "path": "src/oplog/change_store/block_encode.rs",
+     "sha256": "b4da8fdf5ddb5fa6c0cc8e52574c5b9eeb5634644e3731ffddd31505ef27e871"
+    },
+    {
+     "path": "src/encoding/outdated_encode_reordered.rs",
+     "sha256": "0802683debc93b847b6a0dbe6331c7b367ee7852926ebbbf3be52b90969fece8"
+    },
+    {
+     "path": "src/container/list/list_op.rs",
+     "sha256": "d0a13388c8f0905358449d685922c124ba1a98d5f303afd247dedc171d547434"
+    },
+    {
+     "path": "src/state/tree_state.rs",
+     "sha256": "660338d6e372070782f3bb0eeeb8c26ada791be981df7cb0431f0625a8255907"
+    },
+    {
+     "path": "src/memory.rs",
+     "sha256": "20688ca7e59eac72987fcd24cdc2a9ad89435573779a8486f23ad3248ec86021"
+    },
+    {
+     "path": "src/loro.rs",
+     "sha256": "619f23160f46baef3f6eacd7c30c39747143549d10ca32031872e399fa1ade53"
+    }
+   ]
+  },
+  {
+   "name": "loro-kv-store",
+   "version": "1.19.1",
+   "sha256": "b2b2dfb97ef81bc4c1af522c7232d7543b339721e70b86d3bc7bd6e10357e6a7",
+   "license": "MIT",
+   "rust_version": null,
+   "published": "2026-11-24T15:22:31.113867Z",
+   "source_archive": "https://static.crates.io/crates/loro-kv-store/loro-kv-store-1.19.1.crate",
+   "repository": "https://github.com/loro-dev/loro/",
+   "vcs": {
+    "git": {
+     "sha1": "449f677e3c6239eef32fae76707b324e3e921ea8"
+    },
+    "path_in_vcs": "crates/kv-store"
+   },
+   "api_metadata": "https://crates.io/api/v1/crates/loro-kv-store/1.19.1",
+   "archive_checksum_verified": true,
+   "cargo_lock_checksum_matches": true,
+   "build_tested_in_matters": true,
+   "inspected_files": [
+    {
+     "path": "Cargo.toml.orig",
+     "sha256": "4b4a8d71a2722ae99d58fb752208cfd75ffcb3e989f370161aa948e9988d7d73"
+    },
+    {
+     "path": "src/compress.rs",
+     "sha256": "4090b9f6a5c969fc8fb6c96c19554708463fb260dffc15381dd613765bd53242"
+    },
+    {
+     "path": "src/block.rs",
+     "sha256": "86386e12a000b0efea6c79a2a8f8062e2b57c4895cf030078a79be1d6a24cd78"
+    }
+   ]
+  },
+  {
+   "name": "loro-common",
+   "version": "1.19.0",
+   "sha256": "059f7fe8069d29b4b490fa707769ffb7ff6c6bb4fcfb124a9e7c28f1abf99629",
+   "license": "MIT",
+   "rust_version": null,
+   "published": "2026-11-23T15:25:49.524615Z",
+   "source_archive": "https://static.crates.io/crates/loro-common/loro-common-1.19.0.crate",
+   "repository": "https://github.com/loro-dev/loro/",
+   "vcs": {
+    "git": {
+     "sha1": "8365f0379d32266b859b889c515c2726dc1c6401"
+    },
+    "path_in_vcs": "crates/loro-common"
+   },
+   "api_metadata": "https://crates.io/api/v1/crates/loro-common/1.19.0",
+   "archive_checksum_verified": true,
+   "cargo_lock_checksum_matches": true,
+   "build_tested_in_matters": true,
+   "inspected_files": [
+    {
+     "path": "Cargo.toml.orig",
+     "sha256": "27ee868b50e5b2c023c71a8a7fd4ef5e645423710709042fef0abe8cf46b145e"
+    },
+    {
+     "path": "src/lib.rs",
+     "sha256": "bc7240df7a653beb26276ba61d5d0ffa9a360e960103ac27a3d396a0483c55bf"
+    }
+   ]
+  },
+  {
+   "name": "loro-delta",
+   "version": "1.19.0",
+   "sha256": "6145e8f26d6b3d8ff2f35799daca72645bff643abd13144fdd28990b75a61c1e",
+   "license": "MIT",
+   "rust_version": null,
+   "published": "2026-11-23T15:25:50.089907Z",
+   "source_archive": "https://static.crates.io/crates/loro-delta/loro-delta-1.19.0.crate",
+   "repository": "https://github.com/loro-dev/loro/",
+   "vcs": {
+    "git": {
+     "sha1": "8365f0379d32266b859b889c515c2726dc1c6401"
+    },
+    "path_in_vcs": "crates/delta"
+   },
+   "api_metadata": "https://crates.io/api/v1/crates/loro-delta/1.19.0",
+   "archive_checksum_verified": true,
+   "cargo_lock_checksum_matches": true,
+   "build_tested_in_matters": true,
+   "inspected_files": [
+    {
+     "path": "Cargo.toml.orig",
+     "sha256": "c99b401e33abec8b1418f09cd12b0be8c8caaf5365cba41831ee0f50d6c2ed58"
+    },
+    {
+     "path": "src/lib.rs",
+     "sha256": "6a2d7a82f561fe688e27c460b611def686a2a8a8c8beb0591032da9a31ca1f49"
+    }
+   ]
+  }
+ ],
+ "upstream_changes": [
+  {
+   "commit": "5273c7a518a5",
+   "title": "fix: reject decoded ops whose length disagrees with their content (#1319)"
+  },
+  {
+   "commit": "9f2da82ed0ce",
+   "title": "fix: seed tree jitter from the peer id (#1290)"
+  },
+  {
+   "commit": "d57528fb27ec",
+   "title": "fix: reject tree ops whose parent is not in their causal history on import (#1335)"
+  },
+  {
+   "commit": "519780f89e28",
+   "title": "perf: reduce commit, query, grouped undo, and WASM import/merge overhead (#1314)"
+  },
+  {
+   "commit": "25ff7a4e06c9",
+   "title": "perf(internal): direct causal linear imports, batch block decode, and unchanged map skip (#1315)"
+  },
+  {
+   "commit": "3e3eb6fb670e",
+   "title": "perf: speed up hot paths, stream batch imports, and optimize WASM toJSON"
+  },
+  {
+   "commit": "b6d455a9b21f",
+   "title": "feat(memory): add LoroDoc memory budget, cold-state demotion, and bounded caches"
+  },
+  {
+   "commit": "2c2d0f72a361",
+   "title": "feat(memory): add global process and WASM memory budget with cross-doc reclamation"
+  }
+ ],
+ "not_included": "loro-dev/loro#1346 (bounding decoded ops by the counter range, zero-length ops, kv-store block decompression, dropping a doc with a poisoned lock) is open and not in 1.19.1."
+}

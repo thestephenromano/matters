@@ -1298,11 +1298,13 @@ fn an_update_names_the_first_operation_it_waits_for() {
     );
 }
 
-/// A 90-byte engine update a member can sign: one change whose ops column
-/// run-length encodes 4,000 zero-length map deletions ahead of one insert.
-/// Loro 1.18 asserts while splitting it into its change store, leaving the
-/// document's locks poisoned (#45).
-const ASSERTING_UPDATE: &str = "6c6f726f000000000000000000000000f89c8418000443000100010110010100000000000000010100000000000501000001000601040100000204016b016d0016010403c23e0003c23e0005c03e08010b05c03e000101000100";
+/// A 95-byte engine update a member can sign: one change of two deletions
+/// from a list, the first of length zero, each op's length agreeing with
+/// its content. Loro 1.19 asserts that a deletion's length is not zero
+/// while decoding it (a debug assertion, and tests build with them),
+/// leaving the document's locks poisoned (#45). Without debug assertions
+/// it refuses the update as out of range instead.
+const ASSERTING_UPDATE: &str = "6c6f726f000000000000000000000000489698ab0004480402040201110101000000000000000001010000000000050100000100060104010100000201780010010402040003030004020409030300020d0103020400030300040303000400";
 
 fn unhex(hex: &str) -> Vec<u8> {
     (0..hex.len())
@@ -1316,7 +1318,12 @@ fn a_document_whose_engine_panicked_is_refused_and_drops_quietly() {
     let update = unhex(ASSERTING_UPDATE);
     let mut doc = Document::new(2).unwrap();
     let err = doc.merge_unindexed(&update).unwrap_err();
-    assert!(err.to_string().contains("panicked"), "{err}");
+    let expected = if cfg!(debug_assertions) {
+        "panicked"
+    } else {
+        "out of range"
+    };
+    assert!(err.to_string().contains(expected), "{err}");
     // The caller rebuilds the document after the error, dropping this one.
     drop(doc);
 }

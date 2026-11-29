@@ -77,16 +77,16 @@ So nothing member-authored is decoded in the app before the **engine checker** h
 - **A verdict is final.** An update that ran out of memory or processor time, outlived its deadline or stopped the decoder is refused and quarantined, with the reason "the engine could not decode it within its budget" and the cause. The rest of the page goes on.
 - **No verdict is no refusal.** A child that cannot be started, that does not greet in check mode, that cannot limit itself, or that something else kills (the system's out-of-memory killer, say) judges nothing: the page fails as a store failure, refusing nothing, and is received again later. With no checker installed, receiving fails the same way, so a binary that installs none cannot decode untrusted bytes without limits. Only builds with the `test-support` feature, which no application enables, decode in-process when none is installed.
 
-**The update budget** is 256 MiB of address space and 10 s of processor time, never more than half the machine's memory; the wall clock allows 20 s to start, and each update 20 s beyond twice its processor time. An update is at most 1 MiB (`MAX_PLAINTEXT_BYTES`). The largest honest updates, measured on one shared development host ([evidence record](evidence/sync-engine-budget-2026-11-23.json): i9-10920X, release build, one run each), took:
+**The update budget** is 256 MiB of address space and 10 s of processor time, never more than half the machine's memory; the wall clock allows 20 s to start, and each update 20 s beyond twice its processor time. An update is at most 1 MiB (`MAX_PLAINTEXT_BYTES`). The largest honest updates, measured with Loro 1.19.1 on one shared development host ([evidence record](evidence/sync-engine-budget-2026-11-29.json): i9-10920X, release build, one run each), took:
 
 | One commit of 1 MiB | Address space | Processor time |
 | --- | ---: | ---: |
-| creating tasks, titles only | 32.0 MiB | 0.20 s |
-| creating tasks and moving each | 32.5 MiB | 0.21 s |
-| renaming one task again and again | 48.5 MiB | 0.42 s |
-| one task's notes | 2.0 MiB | 0.00 s |
+| creating tasks, titles only | 32.5 MiB | 0.19 s |
+| creating tasks and moving each | 32.7 MiB | 0.21 s |
+| renaming one task again and again | 61.2 MiB | 0.40 s |
+| one task's notes | 3.0 MiB | 0.00 s |
 
-The budget allows the most of these 5.3 times its memory and 24 times its time. The hostile update above reaches the memory budget at about 2×10^6 ops, in about a second.
+The budget allows the most of these 4.2 times its memory and 25 times its time. Renaming took 48.5 MiB on Loro 1.18.0 ([earlier record](evidence/sync-engine-budget-2026-11-23.json)); the others are within 1 MiB of it. The hostile update above (on Loro 1.19, a change declaring a range of ops that one-op map deletions fill) reaches the memory budget at about 2×10^6 ops, in under a second.
 
 ## Forks, closing heads and duplicates
 
@@ -132,12 +132,12 @@ A writer's first record waits, as `handoff`, until this device holds the closing
 - a panic while every lock is held leaving the database working, with its writer's actor;
 - a removed device's records kept as revoked within their budget.
 
-`crates/matters-core/tests/crdt_tests.rs` covers a 90-byte update on which Loro asserts being refused, and the document it poisoned dropping without a panic.
+`crates/matters-core/tests/crdt_tests.rs` covers a 95-byte update on which Loro asserts being refused, and the document it poisoned dropping without a panic. On Loro 1.19 the assertion is a debug assertion that a list deletion is not zero-length, and tests build with debug assertions; a release build refuses the same update as out of range.
 
 `crates/matters-core/tests/revocation_tests.rs` covers records within and past an admin's closing frontier.
 
 `crates/matters-core/tests/engine_isolation.rs` is its own engine checker: its `main` enters check mode first, as Matters' binaries do. Against a real child, with deliberately low budgets, it covers:
-- a hostile update (one change whose op columns hold 10^6 zero-length map deletions, under 100 bytes) refused for its memory, while honest updates before and after it in the same child pass;
+- a hostile update (one change that declares 10^6 ops, filled by op columns of 10^6 map deletions, under 100 bytes) refused for its memory, while honest updates before and after it in the same child pass;
 - the running binary, with the default budgets, passing an honest update of 2,000 created tasks and refusing the hostile one;
 - processor time and the wall-clock deadline as budgets, and a blob's reading kept out of its budget;
 - the child's own limits, read from `/proc`: no core file, first for the out-of-memory killer, and each blob's address space and processor time;

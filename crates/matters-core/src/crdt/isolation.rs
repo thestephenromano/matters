@@ -167,10 +167,10 @@ pub struct Budget {
 const MIB: u64 = 1 << 20;
 
 /// An update is at most 1 MiB (`MAX_PLAINTEXT_BYTES`). The most an honest
-/// one took in the measurements (`examples/engine_budget.rs`) is 48.5 MiB
-/// of address space and 0.42 s, for one commit renaming a task again and
-/// again: this allows about 5 times that memory and 24 times that time
-/// (docs/SYNC_DURABLE_RECEIVE.md, "Engine resources").
+/// one took in the measurements (`examples/engine_budget.rs`, Loro 1.19.1)
+/// is 61.2 MiB of address space and 0.40 s, for one commit renaming a task
+/// again and again: this allows about 4 times that memory and 25 times
+/// that time (docs/SYNC_DURABLE_RECEIVE.md, "Engine resources").
 pub const UPDATE_BUDGET: Budget = Budget {
     memory: 256 * MIB,
     memory_per_mib: 0,
@@ -182,8 +182,8 @@ pub const UPDATE_BUDGET: Budget = Budget {
 /// A snapshot is at most 256 MiB. Its decoding grows with the collection,
 /// so the budget grows with its size. The honest snapshot that took the
 /// most memory for its size, 100,000 tasks without notes (16.4 MiB),
-/// took 793 MiB and 12.3 s: this allows 2.7 times that memory and 3.6
-/// times that time (docs/SYNC_CHECKPOINTS.md, "Limits").
+/// took 775 MiB and 11.0 s on Loro 1.19.1: this allows 2.8 times that
+/// memory and 4.0 times that time (docs/SYNC_CHECKPOINTS.md, "Limits").
 pub const SNAPSHOT_BUDGET: Budget = Budget {
     memory: 512 * MIB,
     memory_per_mib: 96 * MIB,

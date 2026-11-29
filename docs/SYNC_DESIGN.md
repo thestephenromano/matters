@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-18
 
-**Status:** Agreed product requirements. CRDT engine adopted: Loro 1.18 ([ADR 0001](decisions/0001-crdt-adoption.md), 2026-11-20). Post-quantum stack approved for prototype evaluation ([ADR 0002](decisions/0002-post-quantum-sync.md)). Service contract: [SYNC_SERVICE_CONTRACT.md](SYNC_SERVICE_CONTRACT.md); relay components: PostgreSQL, axum and device-signed sessions ([ADR 0003](decisions/0003-relay-components.md), 2026-11-20).
+**Status:** Agreed product requirements. CRDT engine adopted: Loro 1.18 ([ADR 0001](decisions/0001-crdt-adoption.md), 2026-11-20), pinned at 1.19.1 since 2026-11-29. Post-quantum stack approved for prototype evaluation ([ADR 0002](decisions/0002-post-quantum-sync.md)). Service contract: [SYNC_SERVICE_CONTRACT.md](SYNC_SERVICE_CONTRACT.md); relay components: PostgreSQL, axum and device-signed sessions ([ADR 0003](decisions/0003-relay-components.md), 2026-11-20).
 
 **Scope:** Matters as the first customer of an independently usable sync service.
 
@@ -12,7 +12,7 @@ The recommended evaluation starts with Loro for CRDT state, SQLite for local per
 
 ## Decision work in progress
 
-- [ADR 0001: CRDT adoption](decisions/0001-crdt-adoption.md) proposes Loro 1.18.0, collection boundaries, task merge rules, the SQL write migration and reproducible prototype gates for [#32](https://github.com/thestephenromano/matters/issues/32).
+- [ADR 0001: CRDT adoption](decisions/0001-crdt-adoption.md) proposes Loro 1.18.0 (now pinned at 1.19.1), collection boundaries, task merge rules, the SQL write migration and reproducible prototype gates for [#32](https://github.com/thestephenromano/matters/issues/32).
 - [ADR 0002: post-quantum protocol](decisions/0002-post-quantum-sync.md) proposes exact recipient-envelope/signature choices, authenticated messages, authority, recovery and adversarial checks for [#33](https://github.com/thestephenromano/matters/issues/33).
 - [Dependency evidence](evidence/README.md) records the inspected versions, checksums and source limitations. The [prototype review record](../experiments/sync-prototype/REVIEW.md) maps semantic checks to their tests. [Refreshed measurement samples](../experiments/sync-prototype/evidence/review-2026-11-18.json) cover Loro/SQLite revision `49e969c` on `betelgeuse`; independent security review remains open.
 

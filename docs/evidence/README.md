@@ -14,6 +14,8 @@ To reproduce an individual entry:
 
 Known limits: the Automerge package reports a Git revision that returned 404 in a GitHub contents lookup; the checksummed package remains the inspected artifact. SQLite-Sync evidence is release metadata and reported license/assets, not a downloaded/built binary. Direct crypto pins do not establish the versions or assurance of every transitive implementation. Publication dates indicate releases, not security-review completion.
 
+The [2026-11-29 manifest](sync-dependencies-2026-11-29.json) records the Loro crates that moved when `matters-core` went from Loro 1.18.0 to 1.19.1. It is a new record; the 2026-11-18 one is unchanged. Each archive's SHA-256 matched both `Cargo.lock` and the crates.io API, and Matters was built and tested against the resolved graph.
+
 ## Prototype execution
 
 After approval, the [standalone evaluation harness](../../experiments/sync-prototype/README.md) built the chosen Loro and cryptographic candidates and exercised focused convergence, SQLite recovery and provider tests. The [original execution record](sync-prototype-2026-11-18.json) preserves its original source/lockfile provenance. The [refreshed persistence measurements](../../experiments/sync-prototype/evidence/review-2026-11-18.json) contain three same-host comparisons at revision `49e969c` against the unmodified Matters core on `betelgeuse` (1,000 tasks, i9-10920X, NVMe/Btrfs). Neither artifact measures the encrypted-record codec or later heads. Its workload and limits are explicit; it does not replace the larger ADR acceptance plan or independent security review.
