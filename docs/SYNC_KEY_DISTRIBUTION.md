@@ -211,7 +211,7 @@ root_recovery body = membership body, signed by the root under "matters-sync/v0/
 
 ## Persistence
 
-A device's membership survives restarts, and is never split between stores ([`matters_core::storage::membership`](../crates/matters-core/src/storage/membership.rs), migration v13).
+A device's membership survives restarts, and is never split between stores ([`matters_core::storage::membership`](../crates/matters-core/src/storage/membership.rs)).
 
 - **Keyring.** It holds only the two 32-byte seeds the device's ML-DSA and MLKEM keys are made from, under a random entry name. Behind the `KeyStore` trait this is oo7 in the app, per the #37 decision ([`matters-keyring`](../crates/matters-keyring/src/lib.rs): the Secret Service on the host, the secret portal's encrypted file keyring under Flatpak), and a map in tests. `matters-keyring`'s tests run against oo7's file backend; the Secret Service backend shares the adapter code above it but needs a keyring daemon that CI does not run.
 - **SQLite** holds only public, signed or encrypted material:
@@ -243,7 +243,7 @@ A device's membership survives restarts, and is never split between stores ([`ma
 
 ## Joining and administering
 
-[`matters_core::storage::enrollment`](../crates/matters-core/src/storage/enrollment.rs) (migration v14) runs the enrollment of [Enrollment](#enrollment) between two databases.
+[`matters_core::storage::enrollment`](../crates/matters-core/src/storage/enrollment.rs) runs the enrollment of [Enrollment](#enrollment) between two databases.
 
 **The admin** (`invite`, `admit`, `remove_member`, `rotate_epoch`) signs the next transition with a fresh content key. It wraps that key for every member and for the recovery key. When admitting, it also wraps every earlier epoch's key for the new member, taken from its own stored envelopes. The transition, its own envelope and everything for others commit in one transaction. Sealing then continues under the new epoch.
 
