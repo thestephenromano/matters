@@ -319,7 +319,7 @@ CREATE TABLE sync_received (
     incarnation BLOB NOT NULL CHECK (length(incarnation) = 32),
     digest BLOB NOT NULL CHECK (length(digest) = 48),
     previous BLOB CHECK (previous IS NULL OR length(previous) = 48),
-    position INTEGER
+    position INTEGER NOT NULL
 );
 CREATE INDEX idx_sync_received_link ON sync_received(incarnation, previous);
 CREATE INDEX idx_sync_received_position ON sync_received(incarnation, position);
@@ -354,13 +354,6 @@ CREATE TABLE sync_pending (
 );
 CREATE INDEX idx_sync_pending_awaits ON sync_pending(reason, awaits);
 CREATE INDEX idx_sync_pending_digest ON sync_pending(digest);
-
-CREATE TABLE sync_pending_v16 (
-    record_id BLOB PRIMARY KEY CHECK (length(record_id) = 32),
-    bytes BLOB NOT NULL,
-    reason TEXT NOT NULL,
-    seq INTEGER NOT NULL
-);
 
 -- Each refused record's ID, digest and reason, with its bytes when a member
 -- signed it (evidence), within a budget.
@@ -423,10 +416,10 @@ CREATE TABLE sync_checkpoint_parts (
     incarnation BLOB NOT NULL CHECK (length(incarnation) = 32),
     epoch INTEGER NOT NULL,
     plaintext BLOB NOT NULL,
-    digest BLOB CHECK (digest IS NULL OR length(digest) = 48),
+    digest BLOB NOT NULL CHECK (length(digest) = 48),
     -- The part's index, and on part 0 the checkpoint's part count, so a
     -- checkpoint is assembled only once all its parts are here.
-    part INTEGER,
+    part INTEGER NOT NULL,
     total INTEGER
 );
 CREATE INDEX idx_sync_checkpoint_parts_group
@@ -476,7 +469,7 @@ CREATE TABLE sync_covered (
     incarnation BLOB NOT NULL CHECK (length(incarnation) = 32),
     digest BLOB NOT NULL CHECK (length(digest) = 48),
     previous BLOB CHECK (previous IS NULL OR length(previous) = 48),
-    position INTEGER
+    position INTEGER NOT NULL
 );
 CREATE INDEX idx_sync_covered_link ON sync_covered(incarnation, previous);
 CREATE INDEX idx_sync_covered_position ON sync_covered(incarnation, position);
@@ -518,7 +511,7 @@ mod tests {
     /// this, and every database made before is refused: before the first
     /// release that is how the schema changes (update this value), after it
     /// the baseline stays as it is and the change is a migration.
-    const FINGERPRINT: &str = "4b5240dbed2acb3a55cfda4223c810afb8615334f28be996b25e81d0dec8dad1";
+    const FINGERPRINT: &str = "00672a55b28adb5d97439662f12b5469284ea578bfffc547a2cef0386eeff029";
 
     #[test]
     fn the_baseline_fingerprint_is_the_one_databases_hold() {

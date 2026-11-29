@@ -167,33 +167,9 @@ fn chain(conn: &Connection, incarnation: &Id) -> Result<Chain> {
     })
 }
 
-/// Whether this device holds the record `digest` in chain `incarnation`.
-fn holds(conn: &Connection, incarnation: &Id, digest: &Hash, own: bool) -> Result<bool> {
-    if own {
-        let mut stmt = conn.prepare("SELECT bytes FROM sync_records WHERE incarnation = ?1")?;
-        let rows = stmt.query_map(params![incarnation.as_slice()], |r| r.get::<_, Vec<u8>>(0))?;
-        for bytes in rows {
-            if record_hash(&bytes?) == *digest {
-                return Ok(true);
-            }
-        }
-        return Ok(false);
-    }
-    Ok(conn
-        .query_row(
-            "SELECT 1 FROM sync_received WHERE incarnation = ?1 AND digest = ?2
-             UNION ALL SELECT 1 FROM sync_covered WHERE incarnation = ?1 AND digest = ?2",
-            params![incarnation.as_slice(), digest.as_slice()],
-            |r| r.get::<_, i64>(0),
-        )
-        .optional()?
-        .is_some())
-}
-
 /// The digest of the record at `position` (from 1) of chain
 /// `incarnation`, where this device knows it: its own chain, a record it
-/// received, or one it met again past a checkpoint it started from. Rows
-/// received before v19 have no position.
+/// received, or one it met again past a checkpoint it started from.
 fn at_position(
     conn: &Connection,
     incarnation: &Id,
@@ -354,20 +330,17 @@ fn judge(conn: &Connection, joined: &Joined, doc: &Document, c: &Checkpoint) -> 
             }
             std::cmp::Ordering::Greater => {
                 // The record at the listed length must be the listed head.
+                let at = || at_position(conn, &w.incarnation, w.records, held.own);
                 let known = match w.records.cmp(&held.base) {
                     // The head of the checkpoint this device started from.
                     // A device's own chain has no base, and a checkpoint
                     // lists no empty chain, so this is a received one.
                     std::cmp::Ordering::Equal => held.base_head == Some(w.head),
-                    order => match at_position(conn, &w.incarnation, w.records, held.own)? {
-                        Some(digest) => digest == w.head,
-                        // Received before positions were kept.
-                        None if order == std::cmp::Ordering::Greater => {
-                            holds(conn, &w.incarnation, &w.head, held.own)?
-                        }
-                        // Inside what this device knows only by its length.
-                        None => true,
-                    },
+                    // Past the base, every record is held with its position.
+                    std::cmp::Ordering::Greater => at()? == Some(w.head),
+                    // Inside what this device knows only by its length,
+                    // unless it met that record again past the checkpoint.
+                    std::cmp::Ordering::Less => at()?.is_none_or(|digest| digest == w.head),
                 };
                 if !known {
                     return Ok(fork());
@@ -505,18 +478,18 @@ pub(super) fn keep_part(
             total.map(|t| t as i64)
         ],
     )?;
-    let (kept, have, unindexed, total): (i64, i64, i64, Option<i64>) = tx.query_row(
-        "SELECT COUNT(*), COUNT(DISTINCT part), COUNT(*) - COUNT(part), MAX(total)
+    let (kept, have, total): (i64, i64, Option<i64>) = tx.query_row(
+        "SELECT COUNT(*), COUNT(DISTINCT part), MAX(total)
          FROM sync_checkpoint_parts WHERE checkpoint = ?1 AND author = ?2",
         params![id.as_slice(), author],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
     if kept as u64 > format::MAX_PARTS {
         drop_parts(tx, &id, author, "more parts than one checkpoint has")?;
         return Ok(Err("more parts than one checkpoint has".into()));
     }
     // Assembled once, when the last part arrives.
-    if unindexed == 0 && total.is_none_or(|t| have < t) {
+    if total.is_none_or(|t| have < t) {
         return Ok(Ok(Checkpointed::Part));
     }
     Ok(Ok(finish(tx, engine, joined, &id, author)?))
@@ -529,7 +502,7 @@ fn drop_parts(tx: &Connection, id: &Hash, author: &[u8], reason: &str) -> Result
     tx.execute(
         "INSERT INTO sync_quarantine (record_id, digest, reason)
          SELECT record_id, digest, ?3 FROM sync_checkpoint_parts
-         WHERE checkpoint = ?1 AND author = ?2 AND digest IS NOT NULL
+         WHERE checkpoint = ?1 AND author = ?2
          ON CONFLICT (record_id, digest) DO NOTHING",
         params![id.as_slice(), author, format!("checkpoint part: {reason}")],
     )?;

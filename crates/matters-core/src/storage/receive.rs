@@ -329,8 +329,7 @@ fn known(conn: &Connection, record_id: &[u8; 32], digest: &Hash) -> Result<Known
         }
         found = Known::Other;
     }
-    // What was received, by digest. A part kept before v19 has none, and
-    // counts as the same.
+    // What was received, by digest.
     let mut stmt = conn.prepare_cached(
         "SELECT digest FROM sync_received WHERE record_id = ?1
          UNION ALL SELECT digest FROM sync_covered WHERE record_id = ?1
@@ -338,11 +337,10 @@ fn known(conn: &Connection, record_id: &[u8; 32], digest: &Hash) -> Result<Known
     )?;
     let mut rows = stmt.query(params![record_id.as_slice()])?;
     while let Some(row) = rows.next()? {
-        match row.get::<_, Option<Vec<u8>>>(0)? {
-            None => return Ok(Known::Same),
-            Some(d) if d.as_slice() == digest.as_slice() => return Ok(Known::Same),
-            Some(_) => found = Known::Other,
+        if row.get::<_, Vec<u8>>(0)?.as_slice() == digest.as_slice() {
+            return Ok(Known::Same);
         }
+        found = Known::Other;
     }
     Ok(found)
 }
@@ -365,8 +363,7 @@ fn head(conn: &Connection, incarnation: &[u8; 32]) -> Result<Option<Hash>> {
 }
 
 /// A held record of `incarnation` that follows `previous` and is not
-/// `digest`: two signed successors of one record are a fork. Rows received
-/// before v19 know no predecessor and take no part.
+/// `digest`: two signed successors of one record are a fork.
 fn sibling(
     conn: &Connection,
     incarnation: &[u8; 32],
@@ -375,9 +372,9 @@ fn sibling(
 ) -> Result<Option<Hash>> {
     conn.query_row(
         "SELECT digest FROM sync_received
-         WHERE incarnation = ?1 AND previous IS ?2 AND position IS NOT NULL AND digest != ?3
+         WHERE incarnation = ?1 AND previous IS ?2 AND digest != ?3
          UNION ALL SELECT digest FROM sync_covered
-         WHERE incarnation = ?1 AND previous IS ?2 AND position IS NOT NULL AND digest != ?3
+         WHERE incarnation = ?1 AND previous IS ?2 AND digest != ?3
          LIMIT 1",
         params![
             incarnation.as_slice(),
@@ -910,8 +907,9 @@ fn apply(
         params![update],
     )?;
     // One past its predecessor's: the chain's head, held as received, met
-    // again past a checkpoint, or the checkpoint's covered head.
-    let position: Option<i64> = tx.query_row(
+    // again past a checkpoint, or the checkpoint's covered head. A record
+    // applies only after its predecessor, so one of them holds it.
+    let position: i64 = tx.query_row(
         "SELECT CASE WHEN ?2 IS NULL THEN 1 ELSE COALESCE(
              (SELECT position FROM sync_received WHERE incarnation = ?1 AND digest = ?2),
              (SELECT position FROM sync_covered WHERE incarnation = ?1 AND digest = ?2),
@@ -923,16 +921,6 @@ fn apply(
         ],
         |r| r.get(0),
     )?;
-    // A predecessor received before v19 has none: count the chain.
-    let position: i64 = match position {
-        Some(p) => p,
-        None => tx.query_row(
-            "SELECT COALESCE((SELECT base FROM sync_receive_base WHERE incarnation = ?1), 0)
-                  + (SELECT COUNT(*) FROM sync_received WHERE incarnation = ?1) + 1",
-            params![f.incarnation.as_slice()],
-            |r| r.get(0),
-        )?,
-    };
     tx.execute(
         "INSERT INTO sync_received (record_id, incarnation, digest, previous, position)
          VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -1428,27 +1416,8 @@ fn run_queue(cx: &mut Page) -> Result<()> {
     Ok(())
 }
 
-/// Receive again, once, what was kept before v19 and what a checkpoint
-/// carried: neither was authenticated here.
-fn receive_again(cx: &mut Page) -> Result<()> {
-    loop {
-        let row: Option<(i64, Vec<u8>)> = cx
-            .tx
-            .query_row(
-                "SELECT rowid, bytes FROM sync_pending_v16 ORDER BY seq LIMIT 1",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let Some((rowid, bytes)) = row else {
-            break;
-        };
-        cx.tx.execute(
-            "DELETE FROM sync_pending_v16 WHERE rowid = ?1",
-            params![rowid],
-        )?;
-        let _outcome = receive_one(cx, &bytes)?;
-    }
+/// Receive again what a checkpoint carried: it was not authenticated here.
+fn receive_carried(cx: &mut Page) -> Result<()> {
     let carried: Vec<i64> = {
         let mut stmt = cx
             .tx
@@ -1467,7 +1436,7 @@ fn receive_again(cx: &mut Page) -> Result<()> {
 /// waits for has arrived.
 fn drain_in(cx: &mut Page) -> Result<()> {
     checkpoint::walk_covered(cx.tx, cx.joined)?;
-    receive_again(cx)?;
+    receive_carried(cx)?;
     seed(cx)?;
     run_queue(cx)?;
     checkpoint::walk_covered(cx.tx, cx.joined)?;
@@ -1783,16 +1752,11 @@ impl Database {
         })
     }
 
-    /// The records kept pending, with why, oldest first. Rows kept before
-    /// v19 are listed until the next receive takes them again.
+    /// The records kept pending, with why, oldest first.
     pub fn pending_records(&self) -> Result<Vec<([u8; 32], String)>> {
         self.with_conn(|conn| {
-            let mut stmt = conn.prepare(
-                "SELECT record_id, reason FROM (
-                     SELECT 0 AS k, seq AS s, record_id, reason FROM sync_pending_v16
-                     UNION ALL SELECT 1, seq, record_id, reason FROM sync_pending)
-                 ORDER BY k, s",
-            )?;
+            let mut stmt =
+                conn.prepare("SELECT record_id, reason FROM sync_pending ORDER BY seq")?;
             let rows = stmt.query_map([], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?)))?;
             record_ids(rows)
         })

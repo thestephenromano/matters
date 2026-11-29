@@ -939,6 +939,46 @@ fn covered_records_met_again_in_chain_order_keep_their_positions() {
     assert_eq!(positions, expected);
 }
 
+/// Inside the chain a device started from, a record it met again is known
+/// by its hash: a checkpoint listing another head at its position is a
+/// fork, and one listing it is judged on.
+#[test]
+fn a_checkpoint_inside_the_start_is_judged_against_covered_records_met_again() {
+    let p = pair();
+    let from_a = records(&p.a);
+    acknowledge_all(&p.a);
+    p.a.create_checkpoint(cursor(2)).unwrap().unwrap();
+    let a_dev = keys(&p.a_keys);
+    let honest = opened(&p.a, &a_dev);
+    let (c, _) = join(&p.a, &p.dir.path().join("c.db"));
+    assert!(c.start_from_checkpoint(&parts(&p.a), GENERATION).unwrap());
+    for r in &from_a {
+        let _ = c.receive_record(r).unwrap();
+    }
+    assert!(c.pending_records().unwrap().is_empty(), "both met again");
+    // One record of the two C started from: the record C met again there,
+    // or a fork.
+    let forked = reworked(&p.a, &a_dev, &honest, |s| {
+        s.cursor = cursor(3);
+        s.writers[0].records = 1;
+        s.writers[0].head = [7; 48];
+    });
+    assert!(matches!(
+        outcome(c.receive_record(&forked[0]).unwrap()),
+        Checkpointed::Refused(r) if r.contains("another head")
+    ));
+    // The head is right; the counter, left at two records, is not.
+    let held = reworked(&p.a, &a_dev, &honest, |s| {
+        s.cursor = cursor(4);
+        s.writers[0].records = 1;
+        s.writers[0].head = record_hash(&from_a[0]);
+    });
+    assert!(matches!(
+        outcome(c.receive_record(&held[0]).unwrap()),
+        Checkpointed::Refused(r) if r.contains("counter disagrees")
+    ));
+}
+
 #[test]
 fn a_checkpoint_carries_at_most_its_budget_of_pending_records() {
     let p = pair();
