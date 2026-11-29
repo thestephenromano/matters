@@ -27,6 +27,9 @@ loro = "=1.19.1"
 serde_json = "1"
 # Sealing recorded writes into authenticated records (#36).
 matters-sync = { path = "../matters-sync" }
+# The baseline schema's fingerprint (#45, `storage::schema`); already in the
+# lockfile through matters-sync.
+libcrux-sha2 = "=0.0.9"
 # Wipes recovery words held while recovering (#45).
 zeroize = "1"
 # The engine checker's child limits its own address space and processor

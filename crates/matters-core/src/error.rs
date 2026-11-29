@@ -29,6 +29,13 @@ pub enum MattersError {
     #[error("This database needs a newer Matters (schema {found}; this version knows up to {supported})")]
     NewerSchema { found: i64, supported: i64 },
 
+    /// The database was made by a pre-release Matters with another
+    /// baseline schema, or before there was one (#45). Pre-release
+    /// databases are not converted: it is refused, with nothing in it
+    /// changed, and a new one is started in its place.
+    #[error("This database was made by a different pre-release version of Matters and can't be opened. Nothing in it was changed. Move it aside to start a new one")]
+    PreReleaseSchema,
+
     /// Leaving sync would leave this many edits on this device only: the
     /// relay has not acknowledged them. Nothing changed (#42).
     #[error("{0} edits have not reached the relay yet")]

@@ -2,9 +2,6 @@
 //! tasks, projects and areas; a task matches the tags of its project and
 //! area, and a tag matches the tags nested under it.
 
-use matters_core::storage::schema::{
-    MIGRATION_V2, MIGRATION_V3, MIGRATION_V4, MIGRATION_V5, MIGRATION_V6, MIGRATION_V7, SCHEMA_V1,
-};
 use matters_core::{Area, Database, Home, MattersError, Project, QueryEngine, Tag, Tagged, Task};
 
 fn tag(db: &Database, id: &str, name: &str, parent: Option<&str>) {
@@ -255,46 +252,6 @@ fn deleting_a_tag_keeps_its_items_and_lifts_its_children() {
         db.delete_tag("b"),
         Err(MattersError::NotFound { entity: "tag", .. })
     ));
-}
-
-#[test]
-fn a_v7_database_is_migrated_and_takes_tags() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("matters.db");
-    {
-        let conn = rusqlite::Connection::open(&path).unwrap();
-        conn.execute_batch(SCHEMA_V1).unwrap();
-        for migration in [
-            MIGRATION_V2,
-            MIGRATION_V3,
-            MIGRATION_V4,
-            MIGRATION_V5,
-            MIGRATION_V6,
-            MIGRATION_V7,
-        ] {
-            conn.execute_batch(migration).unwrap();
-        }
-        conn.execute_batch(
-            "INSERT INTO schema_migrations (version, applied_at)
-             VALUES (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (7, 0);
-             INSERT INTO tags (id, name) VALUES ('old', 'Old');
-             INSERT INTO tasks (id, title, status, sort_order, created_at, updated_at)
-             VALUES ('t', 'Task', 'open', 0, 0, 0);
-             INSERT INTO task_tags (task_id, tag_id) VALUES ('t', 'old');",
-        )
-        .unwrap();
-    }
-    for _ in 0..2 {
-        let db = Database::open(&path).unwrap();
-        let old = db.get_tag("old").unwrap().unwrap();
-        assert_eq!((old.name.as_str(), old.parent_id), ("Old", None));
-        assert_eq!(db.tags_of(Tagged::Task("t")).unwrap().len(), 1, "kept");
-    }
-    let db = Database::open(&path).unwrap();
-    tag(&db, "new", "New", Some("old"));
-    assert!(validation(db.add_tag(&mut Tag::new("x", "OLD", None))));
-    db.create_project(&Project::new("p", "P", 0.0)).unwrap();
-    db.add_tag_to(Tagged::Project("p"), "new").unwrap();
 }
 
 #[test]

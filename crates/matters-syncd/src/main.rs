@@ -9,7 +9,8 @@
 //! device's keys from the system keyring (oo7). It resumes sync, then runs
 //! rounds until interrupted, printing each status change. The device must
 //! already have joined a collection. Exits non-zero, changing nothing, if
-//! the database has not joined one or its keys are missing.
+//! the database cannot be opened (another pre-release's is refused), has
+//! not joined a collection, or its keys are missing.
 //!
 //! Other members' engine updates and checkpoints are decoded first in a
 //! child process with memory and time limits: this binary, run again in
@@ -45,7 +46,12 @@ async fn sync() -> ExitCode {
     };
     let db = match Database::open_default() {
         Ok(db) => db,
-        Err(error) => return fail(error),
+        Err(error) => {
+            let location = Database::default_path()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| "<unknown>".to_string());
+            return fail(format!("cannot open database at {location}: {error}"));
+        }
     };
     let keys = match Oo7KeyStore::open() {
         Ok(keys) => keys,

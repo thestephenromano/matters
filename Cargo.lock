@@ -2828,6 +2828,7 @@ dependencies = [
  "getrandom 0.4.3",
  "interim",
  "jiff",
+ "libcrux-sha2",
  "loro",
  "matters-core",
  "matters-sync",
