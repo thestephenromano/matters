@@ -129,6 +129,17 @@ sqlite3 "$db" "INSERT INTO tasks (id, title, sort_order, created_at, updated_at)
     || refuse "could not add a task to $db"
 endgroup
 
+group "the matters command answers an MCP client"
+initialize='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
+reply="$(printf '%s\n' "$initialize" \
+    | HOME="$home" FLATPAK_USER_DIR="$flatpak_user_dir" dbus-run-session -- \
+        timeout --kill-after=10 60 flatpak run --user --command=matters "$app" mcp \
+    | head -n 1)" || true
+echo "$reply"
+grep -q '"protocolVersion":"2025-11-25"' <<<"$reply" \
+    || refuse "matters mcp in the Flatpak did not answer an MCP initialize"
+endgroup
+
 group "update"
 before="$(flatpak info --user --show-commit "$app")"
 flatpak build-export --subject="update check" "$work/repo" "$work/build" \

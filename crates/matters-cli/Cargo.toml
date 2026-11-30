@@ -1,0 +1,33 @@
+[package]
+name = "matters-cli"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+publish = false
+authors = ["Matters Contributors"]
+description = "The `matters` command: Matters from outside the app, through its automation interface"
+
+[[bin]]
+name = "matters"
+path = "src/main.rs"
+
+[dependencies]
+# The interface's names and item type (#203). Nothing here opens the
+# database: every call goes to the app over D-Bus.
+matters-automation = { path = "../matters-automation" }
+zbus = "6.4"
+# The MCP server (decided on #205, 2026-11-30): the official Rust SDK,
+# over stdio only.
+rmcp = { version = "=3.12.0", default-features = false, features = ["server", "macros", "transport-io"] }
+tokio = { version = "1.54", features = ["rt", "macros", "io-std"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[dev-dependencies]
+# A test instance of the app: the interface over its own database, on a
+# private bus that starts it on demand, as D-Bus activation starts Matters.
+matters-core = { path = "../matters-core", features = ["test-support"] }
+rmcp = { version = "=3.12.0", default-features = false, features = ["client", "transport-child-process"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }
+jiff = "0.2"
+tempfile = "3.13"
