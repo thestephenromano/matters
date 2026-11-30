@@ -4578,6 +4578,7 @@ Item {
                 font.bold: true
             }
             Repeater {
+                objectName: "syncDevices"
                 model: controller.syncPhase === "on" ? JSON.parse(controller.syncDevicesJson) : []
                 delegate: RowLayout {
                     required property var modelData

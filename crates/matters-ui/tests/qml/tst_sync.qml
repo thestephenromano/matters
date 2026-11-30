@@ -187,16 +187,20 @@ Item {
             };
             fake();
             const d = open();
-            const row = name => findChild(d, name);
-            const shown = () => row("syncForked-bbbbbbbb") !== null && row("syncForked-bbbbbbbb").visible;
+            // Each device's row is a delegate of the devices repeater: found
+            // through it, not by searching the dialog.
+            const rows = findChild(d, "syncDevices");
+            const label = (i, short) => rows !== null && rows.count > i ? findChild(rows.itemAt(i), "syncForked-" + short) : null;
+            const shown = () => label(1, "bbbbbbbb") !== null && label(1, "bbbbbbbb").visible;
             for (let i = 0; i < 50 && !shown(); ++i) {
                 fake();
                 wait(100);
             }
             fake();
             verify(shown(), "the forked device's row says so; phase: " + controller.syncPhase
-                   + ", devices: " + controller.syncDevicesJson + ", row found: "
-                   + (row("syncForked-bbbbbbbb") !== null) + ", dialog open: " + d.opened);
+                   + ", rows: " + (rows === null ? "no repeater" : rows.count) + ", label found: "
+                   + (label(1, "bbbbbbbb") !== null) + ", dialog open: " + d.opened);
+            const row = name => name === "syncForked-bbbbbbbb" ? label(1, "bbbbbbbb") : label(0, "aaaaaaaa");
             const text = row("syncForked-bbbbbbbb").text;
             verify(text.indexOf("two copies of it wrote") >= 0, text);
             verify(text.indexOf("Remove it") >= 0, text);
