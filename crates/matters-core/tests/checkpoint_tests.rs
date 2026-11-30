@@ -269,6 +269,71 @@ fn a_fresh_device_starts_from_a_checkpoint_and_follows_the_tail() {
     assert!(c.start_from_checkpoint(&parts(&p.a), GENERATION).is_err());
 }
 
+/// B holds a record it cannot authenticate yet, read at relay sequence 3:
+/// C's, whose admission B has not received. Checkpoints never carry such a
+/// record, so B's checkpoint says it read the log only to sequence 2, and a
+/// device starting from it reads C's record (#45, the weekly convergence
+/// run's seed 31).
+#[test]
+fn a_checkpoint_reads_no_further_than_a_record_it_leaves_out() {
+    let p = pair();
+    let (c, _) = join(&p.a, &p.dir.path().join("c.db"));
+    c.add_task(&mut Task::new(id(3), "from C", 2.0)).unwrap();
+    let from_c = records(&c).pop().unwrap();
+    assert!(matches!(
+        p.b.receive_page(GENERATION, &[(3, from_c.as_slice())])
+            .unwrap()[0],
+        Ok(Received::Pending(_))
+    ));
+    assert_eq!(p.b.unauthenticated_pending().unwrap().0, 1);
+    p.b.create_checkpoint(cursor(3)).unwrap().unwrap();
+    assert_eq!(
+        p.b.latest_checkpoint().unwrap().unwrap().cursor,
+        cursor(2),
+        "just before the record it leaves out"
+    );
+    let (d, _) = join(&p.a, &p.dir.path().join("d.db"));
+    deliver_controls(&p.b, &d);
+    deliver_controls(&c, &d);
+    assert!(d.start_from_checkpoint(&parts(&p.b), GENERATION).unwrap());
+    assert_eq!(
+        d.sync_cursor(Log::Records).unwrap().unwrap(),
+        cursor(2).unwrap().relay_cursor()
+    );
+    // D reads on from sequence 2: C's record, and A's covered ones again.
+    let from_a = records(&p.a);
+    let page: Vec<(u64, &[u8])> = vec![(3, from_c.as_slice())];
+    assert!(matches!(
+        d.receive_page(GENERATION, &page).unwrap()[0],
+        Ok(Received::Applied)
+    ));
+    assert_eq!(d.get_task(&id(3)).unwrap().unwrap().title, "from C");
+    for r in &from_a {
+        let _ = d.receive_record(r).unwrap();
+    }
+    assert!(d.pending_records().unwrap().is_empty());
+    assert_eq!(view(&d)[..2], view(&p.a)[..2]);
+}
+
+/// A record kept without authentication whose place in the log is unknown
+/// leaves a checkpoint without a cursor: no device starts from it.
+#[test]
+fn a_record_left_out_at_no_known_place_leaves_no_cursor() {
+    let p = pair();
+    let (c, _) = join(&p.a, &p.dir.path().join("c.db"));
+    c.add_task(&mut Task::new(id(3), "from C", 2.0)).unwrap();
+    let from_c = records(&c).pop().unwrap();
+    assert!(matches!(
+        p.b.receive_record(&from_c).unwrap(),
+        Received::Pending(_)
+    ));
+    p.b.create_checkpoint(cursor(3)).unwrap().unwrap();
+    assert_eq!(p.b.latest_checkpoint().unwrap().unwrap().cursor, None);
+    let (d, _) = join(&p.a, &p.dir.path().join("d.db"));
+    deliver_controls(&p.b, &d);
+    assert!(!d.start_from_checkpoint(&parts(&p.b), GENERATION).unwrap());
+}
+
 #[test]
 fn a_checkpoint_from_another_relay_generation_starts_nothing() {
     let p = pair();
