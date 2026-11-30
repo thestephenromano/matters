@@ -1021,6 +1021,12 @@ pub fn install_settings(file: Option<SettingsFile>, not_kept: Option<String>) {
     }
 }
 
+/// Which calendar events the window shows, for the automation interface
+/// (#205).
+pub(crate) fn calendar_settings() -> matters_core::CalendarSettings {
+    settings().settings.calendar.clone()
+}
+
 fn settings() -> std::sync::MutexGuard<'static, SettingsState> {
     SETTINGS
         .get_or_init(|| {

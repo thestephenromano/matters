@@ -47,6 +47,19 @@ pub struct Item {
     pub end: Option<String>,
     pub all_day: Option<bool>,
     pub calendar_id: Option<String>,
+    /// `Get` only: where the item is. For a task, the sidebar views that
+    /// list it (`inbox`, `today`, `upcoming`, `anytime`, `someday`,
+    /// `logbook`, `trash`; Today and Anytime can both), possibly none, as
+    /// for a task in a trashed project.
+    pub lists: Option<Vec<String>>,
+    /// `Get` only: the titles of the project, area and heading named by
+    /// `project_id`, `area_id` and `heading_id`.
+    pub project_title: Option<String>,
+    pub area_title: Option<String>,
+    pub heading_title: Option<String>,
+    /// `Get` only: a task's checklist, in order, each item's title and
+    /// whether it is done.
+    pub checklist: Option<Vec<(String, bool)>>,
 }
 
 fn status(s: Status) -> String {

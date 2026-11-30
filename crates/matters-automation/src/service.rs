@@ -6,7 +6,7 @@ use std::sync::Arc;
 use jiff::civil::Date;
 use matters_core::calendar::Event;
 use matters_core::history::Recorder;
-use matters_core::{Database, MattersError, QueryEngine, Task, View};
+use matters_core::{Database, ListRow, MattersError, QueryEngine, Task, View};
 use zbus::interface;
 use zbus::OwnedVariant;
 
@@ -19,8 +19,12 @@ use crate::items::{self, Extras, Item};
 pub const LOGBOOK_LIMIT: usize = 500;
 
 /// Today's calendar events as the window shows them (the app applies the
-/// user's calendar choices), or none without a calendar service.
-pub type TodayEvents = Box<dyn Fn(Date) -> Vec<Event> + Send + Sync>;
+/// user's calendar choices), or why none were read: no calendar service,
+/// events turned off, or no read yet.
+pub type TodayEvents = Box<dyn Fn(Date) -> std::result::Result<Vec<Event>, String> + Send + Sync>;
+
+/// `CalendarState`'s reason when the front end reads no calendars.
+pub const NO_CALENDARS: &str = "this Matters reads no calendars";
 
 /// The automation interface, over the app's own database.
 pub struct Automation {
@@ -108,70 +112,148 @@ impl Automation {
     }
 
     /// View `name`'s items, as `q` reads the data: through the database,
-    /// or inside a batch, to check its revision there.
+    /// or inside a batch, to check its revision there. Today's calendar
+    /// events come first.
     fn view(&self, q: &QueryEngine<'_>, name: &str) -> Result<Vec<Item>> {
         let today = (self.today)();
-        let plain = |tasks: Vec<Task>| -> Result<Vec<Item>> {
-            self.tasks(q, &tasks.iter().map(|t| (None, t)).collect::<Vec<_>>())
-        };
-        let view = match name {
-            "inbox" => View::Inbox,
-            "today" => View::Today,
-            "upcoming" => View::Upcoming,
-            "anytime" => View::Anytime,
-            "someday" => View::Someday,
-            "logbook" => View::Logbook,
-            "trash" => View::Trash,
-            other => match other.split_once(':') {
-                Some(("project", id)) if !id.is_empty() => View::Project(id.into()),
-                Some(("area", id)) if !id.is_empty() => View::Area(id.into()),
-                _ => {
-                    return Err(Error::InvalidArgument(format!(
-                        "{other:?} is not a view; see docs/AUTOMATION.md"
-                    )))
-                }
-            },
-        };
-        match view {
-            View::Inbox => plain(q.inbox()?),
-            View::Today => {
-                let t = q.today(today)?;
-                let mut out: Vec<Item> = self
-                    .events
-                    .as_ref()
-                    .map(|events| events(today).iter().map(items::event).collect())
-                    .unwrap_or_default();
-                let rows: Vec<_> = t
-                    .daytime
-                    .iter()
-                    .map(|t| (None, t))
-                    .chain(t.evening.iter().map(|t| (Some("evening".into()), t)))
-                    .collect();
-                out.extend(self.tasks(q, &rows)?);
-                Ok(out)
-            }
-            View::Upcoming => {
-                let groups = q.upcoming(today)?;
-                let rows: Vec<_> = groups
-                    .iter()
-                    .flat_map(|g| g.tasks.iter().map(|t| (Some(g.date.to_string()), t)))
-                    .collect();
-                self.tasks(q, &rows)
-            }
-            View::Anytime => plain(q.anytime(today)?),
-            View::Someday => plain(q.someday_tasks()?),
-            View::Logbook => plain(q.logbook(LOGBOOK_LIMIT)?),
-            View::Trash => plain(q.trash()?),
-            View::Project(id) => {
-                q.project(&id)?.ok_or_else(|| not_found(&id))?;
-                plain(q.project_tasks(&id)?)
-            }
-            View::Area(id) => {
-                q.area(&id)?.ok_or_else(|| not_found(&id))?;
-                plain(q.tasks_in(&View::Area(id), today)?)
-            }
+        let (view, rows) = self.rows(q, name, today)?;
+        self.whole(q, &view, &rows, today)
+    }
+
+    /// `rows` of `view` as items, after the view's calendar events.
+    fn whole(
+        &self,
+        q: &QueryEngine<'_>,
+        view: &View,
+        rows: &[ListRow],
+        today: Date,
+    ) -> Result<Vec<Item>> {
+        let mut out = self.events(view, today);
+        out.extend(self.listed(q, view, rows)?);
+        Ok(out)
+    }
+
+    /// Today's calendar events, in Today; none elsewhere.
+    fn events(&self, view: &View, today: Date) -> Vec<Item> {
+        match (view, &self.events) {
+            (View::Today, Some(events)) => events(today)
+                .unwrap_or_default()
+                .iter()
+                .map(items::event)
+                .collect(),
+            _ => Vec::new(),
         }
     }
+
+    /// View `name`'s rows as the window lists them
+    /// (`QueryEngine::list_rows`): its tasks, and the projects it lists
+    /// beside them. Headings have no row of their own here: a task names
+    /// its heading.
+    fn rows(&self, q: &QueryEngine<'_>, name: &str, today: Date) -> Result<(View, Vec<ListRow>)> {
+        let view = parse_view(name)?;
+        let missing = match &view {
+            View::Project(id) => q.project(id)?.is_none().then_some(id),
+            View::Area(id) => q.area(id)?.is_none().then_some(id),
+            _ => None,
+        };
+        if let Some(id) = missing {
+            return Err(not_found(id));
+        }
+        let tasks = match view {
+            View::Logbook => q.logbook(LOGBOOK_LIMIT)?,
+            _ => q.tasks_in(&view, today)?,
+        };
+        let rows = q
+            .list_rows(&view, tasks, today)?
+            .into_iter()
+            .filter(|row| matches!(row, ListRow::Task(_) | ListRow::Project(_)))
+            .collect();
+        Ok((view, rows))
+    }
+
+    /// `rows` of `view` as items. Where an item sits: `evening` for This
+    /// Evening in Today, and the day in Upcoming.
+    fn listed(&self, q: &QueryEngine<'_>, view: &View, rows: &[ListRow]) -> Result<Vec<Item>> {
+        let day = |date: Option<Date>| match view {
+            View::Upcoming => date.map(|d| d.to_string()),
+            _ => None,
+        };
+        let tasks: Vec<(Option<String>, &Task)> = rows
+            .iter()
+            .filter_map(|row| match row {
+                ListRow::Task(t) if *view == View::Today && t.is_evening() => {
+                    Some((Some("evening".to_owned()), t))
+                }
+                ListRow::Task(t) => Some((day(t.start_date), t)),
+                _ => None,
+            })
+            .collect();
+        let mut tasks = self.tasks(q, &tasks)?.into_iter();
+        Ok(rows
+            .iter()
+            .filter_map(|row| match row {
+                ListRow::Task(_) => tasks.next(),
+                ListRow::Project(p) => Some(Item {
+                    section: day(p.start_date),
+                    ..items::project(p)
+                }),
+                _ => None,
+            })
+            .collect())
+    }
+
+    /// A task's place, for `Get`: the sidebar views that list it, the
+    /// titles of its project, area and heading, and its checklist.
+    fn placed(&self, q: &QueryEngine<'_>, item: Item, t: &Task) -> Result<Item> {
+        let today = (self.today)();
+        let lists = q.views_listing(&t.id, today)?;
+        let project = match &t.project_id {
+            Some(id) => q.project(id)?.map(|p| p.title),
+            None => None,
+        };
+        let heading = match &t.heading_id {
+            Some(id) => self.db.get_heading(id)?.map(|h| h.title),
+            None => None,
+        };
+        let checklist: Vec<(String, bool)> = self
+            .db
+            .list_checklist_items(&t.id)?
+            .into_iter()
+            .map(|c| (c.title, c.is_completed))
+            .collect();
+        Ok(Item {
+            lists: Some(lists.iter().map(|v| v.key().to_owned()).collect()),
+            project_title: project,
+            area_title: self.area_title(q, t.area_id.as_deref())?,
+            heading_title: heading,
+            checklist: (!checklist.is_empty()).then_some(checklist),
+            ..item
+        })
+    }
+
+    fn area_title(&self, q: &QueryEngine<'_>, id: Option<&str>) -> Result<Option<String>> {
+        Ok(match id {
+            Some(id) => q.area(id)?.map(|a| a.title),
+            None => None,
+        })
+    }
+}
+
+/// A view's name as the interface takes it: `inbox`, `today`, `upcoming`,
+/// `anytime`, `someday`, `logbook`, `trash`, `project:<id>` or
+/// `area:<id>`.
+fn parse_view(name: &str) -> Result<View> {
+    let fixed = View::sidebar().into_iter().find(|v| v.key() == name);
+    fixed
+        .or_else(|| {
+            let (kind, id) = name.split_once(':')?;
+            matches!(kind, "project" | "area")
+                .then(|| View::from_key(kind, Some(id)))
+                .flatten()
+        })
+        .ok_or_else(|| {
+            Error::InvalidArgument(format!("{name:?} is not a view; see docs/AUTOMATION.md"))
+        })
 }
 
 fn not_found(id: &str) -> Error {
@@ -196,6 +278,38 @@ impl Automation {
         Ok((revision(&items), items))
     }
 
+    /// View `view` narrowed to the tag named `tag` (ignoring case), as the
+    /// window's tag filter narrows it: the tasks with the tag or a tag
+    /// nested under it, through their own tags or their project's or
+    /// area's, and the projects with it. Calendar events have no tags, so
+    /// none are listed. The revision is the whole view's, as `GetView`
+    /// gives it, for `Apply`. Needs Read.
+    fn get_view_with_tag(&self, token: &str, view: &str, tag: &str) -> Result<(String, Vec<Item>)> {
+        self.authorise(token, Permission::Read)?;
+        let q = QueryEngine::new(&self.db);
+        let today = (self.today)();
+        let (parsed, rows) = self.rows(&q, view, today)?;
+        let whole = self.whole(&q, &parsed, &rows, today)?;
+        let tag = q
+            .tag_named(tag)?
+            .ok_or_else(|| Error::NotFound(format!("no tag is named {tag:?}")))?;
+        let narrowed = q.filter_rows(rows, &tag.id)?;
+        Ok((revision(&whole), self.listed(&q, &parsed, &narrowed)?))
+    }
+
+    /// Whether Today's calendar events were read, and if not, why: Today
+    /// then lists none. `(true, "")` when they were. Needs Read.
+    fn calendar_state(&self, token: &str) -> Result<(bool, String)> {
+        self.authorise(token, Permission::Read)?;
+        Ok(match &self.events {
+            Some(events) => match events((self.today)()) {
+                Ok(_) => (true, String::new()),
+                Err(why) => (false, why),
+            },
+            None => (false, NO_CALENDARS.to_owned()),
+        })
+    }
+
     /// Tasks, projects and areas whose title matches `query`, as Quick
     /// Find shows them. Needs Read.
     fn find(&self, token: &str, query: &str) -> Result<Vec<Item>> {
@@ -211,16 +325,22 @@ impl Automation {
         Ok(out)
     }
 
-    /// One task, project or area by its ID. Needs Read.
+    /// One task, project or area by its ID, with its place: for a task,
+    /// the sidebar views that list it (`lists`), the titles of its
+    /// project, area and heading, and its checklist; for a project, its
+    /// area's title. Needs Read.
     fn get(&self, token: &str, id: &str) -> Result<Item> {
         self.authorise(token, Permission::Read)?;
+        let q = QueryEngine::new(&self.db);
         if let Some(t) = self.db.get_task(id)? {
-            return Ok(self
-                .tasks(&QueryEngine::new(&self.db), &[(None, &t)])?
-                .remove(0));
+            let item = self.tasks(&q, &[(None, &t)])?.remove(0);
+            return self.placed(&q, item, &t);
         }
         if let Some(p) = self.db.get_project(id)? {
-            return Ok(items::project(&p));
+            return Ok(Item {
+                area_title: self.area_title(&q, p.area_id.as_deref())?,
+                ..items::project(&p)
+            });
         }
         if let Some(a) = self.db.get_area(id)? {
             return Ok(items::area(&a));
