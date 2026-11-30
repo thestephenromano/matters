@@ -78,9 +78,10 @@ The command line looks in its own configuration directory first, then in the Fla
 **In preferences** (Preferences → Manage Agents and Tools…) the user:
 - allows a new client by name, and copies its token, which is shown once;
 - ticks what each client may do (Links is never offered Trash or Areas);
-- resets a client's token, revokes it, and removes a revoked client.
+- resets a client's token, revokes it, and removes a revoked client;
+- opens a client's History…: its actions the record keeps, newest first, each with its time, its items and Undo (below).
 
-The page says that any program with shell access, agents included, can use whatever the command line is allowed. A client's recent changes, and undoing them, come with #204.
+The page says that any program with shell access, agents included, can use whatever the command line is allowed.
 
 ## Items
 
@@ -200,6 +201,8 @@ An action is undone as one step, from the window. Every item it changed goes bac
 A repeating task the action completed is reopened as the window reopens one, and the next occurrence it made stays. A task or project finished again takes the time of the undo as its finish time. An action can be undone once.
 
 There is no method to undo over the interface: undoing an agent's action is the user's choice in the window.
+
+**In the window.** A batch shows at once, through the same reload as a change made in the window: no file watching, no polling. The task list is reconciled by task ID, so an open task keeps its editors, and the text typed in them, while an agent changes it or others. A notice then names the client and how many items it changed ("Planner changed 3 items"), with Undo. It stays for 10 seconds, twice as long as the window's own Undo notices, since it comes unasked, and it is announced to screen readers. It doesn't move, so it needs nothing for reduced motion. After an undo, the items left as they are are listed with the reason for each. Once the notice has gone, the action can still be undone from the client's History… in preferences, as long as the record keeps it.
 
 ## Errors
 

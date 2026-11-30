@@ -10,6 +10,8 @@ pub mod bridge;
 pub mod calendar;
 pub mod eds;
 #[cfg(feature = "ui-tests")]
+pub mod fake_agent;
+#[cfg(feature = "ui-tests")]
 pub mod fake_desktop;
 pub mod i18n;
 pub mod locale_format;

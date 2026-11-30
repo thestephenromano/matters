@@ -65,21 +65,24 @@ fn touch() {
 }
 
 /// What a change made over the interface does: set by the controller,
-/// which reloads its lists as it does when sync receives changes.
-static CHANGED_LISTENER: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
+/// which reloads its lists as it does when sync receives changes, and
+/// offers to undo the action recorded (#204), if any.
+type ChangedListener = Box<dyn Fn(Option<i64>) + Send>;
+static CHANGED_LISTENER: Mutex<Option<ChangedListener>> = Mutex::new(None);
 
-/// Route changes made over the interface to the window, from any thread.
-pub fn on_changed(listener: Box<dyn Fn() + Send>) {
+/// Route changes made over the interface to the window, from any thread:
+/// the listener is given the number of the action the record keeps.
+pub fn on_changed(listener: ChangedListener) {
     *CHANGED_LISTENER.lock().unwrap_or_else(|e| e.into_inner()) = Some(listener);
 }
 
-fn changed() {
+fn changed(action: Option<i64>) {
     if let Some(listener) = CHANGED_LISTENER
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
     {
-        listener();
+        listener(action);
     }
 }
 
@@ -204,7 +207,7 @@ pub fn serve_automation(conn: &Connection, db: Database) -> zbus::Result<()> {
     };
     let automation = Automation::new(db, clients)
         .with_activity(touch)
-        .with_changed(|_| changed());
+        .with_changed(changed);
     zbus::block_on(conn.object_server().at(OBJECT_PATH, automation))?;
     Ok(())
 }

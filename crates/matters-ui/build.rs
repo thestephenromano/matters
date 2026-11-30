@@ -49,6 +49,8 @@ fn main() {
             .file("src/accessibility_probe.rs")
             // A desktop whose accent and contrast the tests set (#76).
             .file("src/fake_desktop.rs")
+            // An agent calling the automation interface (#204).
+            .file("src/fake_agent.rs")
             // Pseudo-translations for the tests (#75).
             .file("src/test_translations.rs")
             .qt_module("QuickTest");

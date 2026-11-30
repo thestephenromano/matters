@@ -286,6 +286,20 @@ pub mod qobject {
         /// Forget revoked client `id`.
         #[qinvokable]
         fn remove_automation_client(self: Pin<&mut AppController>, id: &QString);
+        /// The outside actions client `client_id` made that the record
+        /// keeps (#204), newest first, as JSON: each with its `id`, `at`
+        /// (milliseconds since the Unix epoch), whether it is `undone`,
+        /// and its `items`, each with `title`, `kind` and whether it was
+        /// `created`.
+        #[qinvokable]
+        fn outside_actions_json(self: &AppController, client_id: &QString) -> QString;
+        /// Undo outside action `action` as one step (#204). What was left,
+        /// as JSON: `restored`, a count, and `left`, each with its `title`,
+        /// `kind` and `why` (`changed`, `gone`, `holds` or `refused`).
+        /// `{"restored":0,"left":[]}` when the action could not be undone
+        /// at all, with the error reported.
+        #[qinvokable]
+        fn undo_outside_action(self: Pin<&mut AppController>, action: i64) -> QString;
         /// Rename a project; false, changing nothing, for a blank name.
         #[qinvokable]
         fn rename_project(
@@ -531,6 +545,16 @@ pub mod qobject {
         /// desktop, asked over D-Bus (#203).
         #[qsignal]
         fn activate_requested(self: Pin<&mut AppController>);
+        /// Client `client_id`, named `client_name`, changed `items` items
+        /// as outside action `action` (#204): offer to undo it.
+        #[qsignal]
+        fn outside_action_made(
+            self: Pin<&mut AppController>,
+            action: i64,
+            client_id: QString,
+            client_name: QString,
+            items: i32,
+        );
         /// Matters was started by a D-Bus call, so its window starts hidden
         /// (#203).
         #[qinvokable]
@@ -918,7 +942,7 @@ pub fn install_database(db: Database) {
     }
 }
 
-fn database() -> Database {
+pub(crate) fn database() -> Database {
     DATABASE
         .get()
         .cloned()
@@ -1223,8 +1247,8 @@ impl cxx_qt::Initialize for qobject::AppController {
         }));
         // Changes an agent made over D-Bus (#203): reload, as after sync.
         let thread = self.qt_thread();
-        crate::service::on_changed(Box::new(move || {
-            let _ = thread.queue(|controller| controller.external_changed());
+        crate::service::on_changed(Box::new(move |action| {
+            let _ = thread.queue(move |controller| controller.external_changed(action));
         }));
         let problem = settings().problem.clone();
         if let Some(problem) = problem {
@@ -1327,13 +1351,32 @@ impl qobject::AppController {
     }
 
     /// Reload the lists after a change made outside the window, over the
-    /// automation interface (#203), as after sync receives changes.
-    fn external_changed(mut self: Pin<&mut Self>) {
+    /// automation interface (#203), as after sync receives changes: the
+    /// task list reconciles by task ID, so open editors keep what is typed
+    /// in them. Then offer to undo the action recorded, if any (#204).
+    fn external_changed(mut self: Pin<&mut Self>, action: Option<i64>) {
         if let Err(err) = self.as_mut().refresh_sidebar_and_header() {
             self.as_mut().report(err.to_string());
         }
+        if !self.search_query.is_empty() {
+            self.as_mut().run_search();
+        }
         let next = self.revision.wrapping_add(1);
-        self.set_revision(next);
+        self.as_mut().set_revision(next);
+        let recorded = action.map(|id| self.db.outside_action(id)).transpose();
+        match recorded {
+            Ok(Some(Some(a))) => {
+                let items = i32::try_from(a.items.len()).unwrap_or(i32::MAX);
+                self.outside_action_made(
+                    a.id,
+                    QString::from(a.client_id.as_str()),
+                    QString::from(a.client_name.as_str()),
+                    items,
+                );
+            }
+            Ok(_) => {}
+            Err(err) => self.report(err.to_string()),
+        }
     }
 
     /// Show the sync session's view (#42), and reload the lists: what other
@@ -1712,6 +1755,74 @@ impl qobject::AppController {
         if let Err(err) = self.automation_clients().and_then(|c| c.remove(&id)) {
             self.report(err.to_string());
         }
+    }
+
+    pub fn outside_actions_json(&self, client_id: &QString) -> QString {
+        let client_id = String::from(client_id);
+        let Ok(actions) = self.db.outside_actions() else {
+            return QString::from("[]");
+        };
+        let json: Vec<serde_json::Value> = actions
+            .iter()
+            .filter(|a| a.client_id == client_id)
+            .map(|a| {
+                let items: Vec<serde_json::Value> = a
+                    .items
+                    .iter()
+                    .map(|i| {
+                        serde_json::json!({
+                            "title": i.title,
+                            "kind": i.kind.name(),
+                            "created": i.created,
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "id": a.id,
+                    "at": a.at,
+                    "undone": a.undone_at.is_some(),
+                    "items": items,
+                })
+            })
+            .collect();
+        QString::from(serde_json::Value::from(json).to_string().as_str())
+    }
+
+    pub fn undo_outside_action(mut self: Pin<&mut Self>, action: i64) -> QString {
+        use matters_core::history::Why;
+        let undone = self.db.undo_outside_action(action, local_today());
+        let json = match &undone {
+            Ok(undone) => {
+                let left: Vec<serde_json::Value> = undone
+                    .left
+                    .iter()
+                    .map(|l| {
+                        let why = match &l.why {
+                            Why::ChangedSince => "changed",
+                            Why::Gone => "gone",
+                            Why::Holds => "holds",
+                            Why::Refused(_) => "refused",
+                        };
+                        serde_json::json!({
+                            "title": l.title,
+                            "kind": l.kind.name(),
+                            "why": why,
+                        })
+                    })
+                    .collect();
+                serde_json::json!({ "restored": undone.restored, "left": left })
+            }
+            Err(_) => serde_json::json!({ "restored": 0, "left": [] }),
+        };
+        let result = undone.map(|undone| {
+            for l in &undone.left {
+                if let Why::Refused(why) = &l.why {
+                    eprintln!("matters: undo left {} {}: {why}", l.kind.name(), l.id);
+                }
+            }
+        });
+        self.as_mut().finish(result);
+        QString::from(json.to_string().as_str())
     }
 
     pub fn trash_area(self: Pin<&mut Self>, area_id: &QString) {
