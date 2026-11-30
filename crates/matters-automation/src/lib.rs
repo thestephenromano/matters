@@ -19,7 +19,7 @@ pub use changes::{MAX_CHANGES, MAX_REQUEST_ID};
 pub use clients::{Client, Clients, MemoryClients, Permission, Permissions, Token, LINKS_CLIENT};
 pub use error::Error;
 pub use items::Item;
-pub use service::{Automation, TodayEvents, LOGBOOK_LIMIT};
+pub use service::{Automation, TodayEvents, LOGBOOK_LIMIT, NO_CALENDARS};
 pub use store::{ClientInfo, DbClients, COMMAND_LINE_CLIENT, MAX_CLIENT_NAME};
 
 /// The well-known bus name: the app's ID, as `DBusActivatable` and Flatpak

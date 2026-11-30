@@ -8,6 +8,7 @@
 //! install a source without the worker and refresh synchronously.
 
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Instant;
 
 use jiff::civil::Date;
 use matters_core::calendar::{event_days, Calendar, CalendarSource, Event};
@@ -33,6 +34,8 @@ struct Service {
     /// Set when a refresh is wanted; the worker waits on `wake`.
     pending: Mutex<bool>,
     wake: Condvar,
+    /// Notified after every read, changed or not ([`wait_for_read`]).
+    read: Condvar,
     worker: OnceLock<()>,
 }
 
@@ -53,6 +56,7 @@ pub fn install_calendar_source(source: Box<dyn CalendarSource>, background: bool
         background,
         pending: Mutex::new(false),
         wake: Condvar::new(),
+        read: Condvar::new(),
         worker: OnceLock::new(),
     };
     if SERVICE.set(service).is_err() {
@@ -96,11 +100,10 @@ fn refresh_now(service: &Service, today: Date) -> bool {
         }
     };
     let mut snapshot = lock(&service.snapshot);
-    if *snapshot == next {
-        return false;
-    }
+    let changed = *snapshot != next;
     *snapshot = next;
-    true
+    service.read.notify_all();
+    changed
 }
 
 /// The latest result. Empty when no source is installed or none has been
@@ -110,6 +113,33 @@ pub fn snapshot() -> Snapshot {
         .get()
         .map(|service| lock(&service.snapshot).clone())
         .unwrap_or_default()
+}
+
+/// The latest result, waiting until `deadline` for the first read if none
+/// has happened yet: the automation interface's first call after Matters
+/// was started for it can come before the window's first read (#205). It
+/// asks for no read of its own: the window asks once it has loaded.
+pub fn wait_for_read(deadline: Instant) -> Snapshot {
+    let Some(service) = SERVICE.get() else {
+        return Snapshot::default();
+    };
+    wait_on(service, deadline)
+}
+
+fn wait_on(service: &Service, deadline: Instant) -> Snapshot {
+    let mut snapshot = lock(&service.snapshot);
+    while snapshot.window.is_none() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        snapshot = service
+            .read
+            .wait_timeout(snapshot, left)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
+    }
+    snapshot.clone()
 }
 
 /// Whether reads happen on a worker thread.
@@ -169,6 +199,7 @@ mod tests {
     use super::*;
     use jiff::civil::date;
     use matters_core::calendar::FakeCalendarSource;
+    use std::time::Duration;
 
     fn service(source: FakeCalendarSource) -> Service {
         Service {
@@ -177,6 +208,7 @@ mod tests {
             background: false,
             pending: Mutex::new(false),
             wake: Condvar::new(),
+            read: Condvar::new(),
             worker: OnceLock::new(),
         }
     }
@@ -218,6 +250,35 @@ mod tests {
         // The next day's window no longer holds the event.
         assert!(refresh_now(&service, date(2026, 11, 22)));
         assert!(lock(&service.snapshot).events.is_empty());
+    }
+
+    #[test]
+    fn a_wait_for_the_first_read_ends_with_it_or_at_the_deadline() {
+        let service = service(FakeCalendarSource::default());
+        // No read by the deadline: what there is, unread.
+        let start = Instant::now();
+        let unread = wait_on(&service, start + Duration::from_millis(50));
+        assert_eq!(unread.window, None);
+        assert!(start.elapsed() >= Duration::from_millis(50));
+
+        // A read on another thread ends the wait at once.
+        let start = Instant::now();
+        let read = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(50));
+                refresh_now(&service, date(2026, 11, 30));
+            });
+            wait_on(&service, start + Duration::from_secs(30))
+        });
+        assert!(read.window.is_some());
+        assert!(start.elapsed() < Duration::from_secs(10));
+
+        // Once read, no wait.
+        let start = Instant::now();
+        assert!(wait_on(&service, start + Duration::from_secs(30))
+            .window
+            .is_some());
+        assert!(start.elapsed() < Duration::from_secs(10));
     }
 
     #[test]

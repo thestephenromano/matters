@@ -35,7 +35,7 @@ The Qt app owns the bus name, so only one instance runs (`crates/matters-ui/src/
 
 **Access on a new install.** Agent access is off: no client is allowed until the preferences page for clients exists (#200). Until then, every call is refused with `UnknownToken`.
 
-**Not yet included.** Today's calendar events aren't in `GetView("today")` when the app serves it. The app's calendar reader isn't connected to the interface yet.
+**Calendar events after a start.** Today's events come from the window's own calendar reader, with the user's calendar choices, never a second reader (decided on [#205](https://github.com/thestephenromano/matters/issues/205)). A call can arrive before the reader's first read, as when the call started Matters. For the first 3 s after the interface starts serving, a call that needs the events waits for that read. Later calls never wait. Without a read, Today is listed without events, and `CalendarState` says why.
 
 ## Clients and tokens
 
@@ -109,6 +109,9 @@ The value formats are:
 | `tags` | as | tasks with tags, in the tag list's order |
 | `checklist_done`, `checklist_total` | u | tasks with a checklist |
 | `start`, `end`, `all_day`, `calendar_id` | s, s, b, s | events |
+| `lists` | as | `Get` on a task: the sidebar views that list it, which can be none (a task in a trashed project) or two (Today and Anytime) |
+| `project_title`, `area_title`, `heading_title` | s | `Get`: the titles of what `project_id`, `area_id` and `heading_id` name |
+| `checklist` | a(sb) | `Get` on a task with a checklist: each item's title and whether it is done, in order |
 
 ## Methods
 
@@ -116,19 +119,31 @@ The value formats are:
 
 **Needs:** Read.
 
-Returns a view's items in the order the window shows them, with the view's revision. The revision changes whenever anything the view returns changes, and only then.
+Returns a view's items in the order the window shows them, with the view's revision. The revision changes whenever anything the view returns changes, and only then. Projects are listed where the window lists them beside tasks. A heading has no item of its own: each task names its heading.
 
 | `view` | Returns |
 |---|---|
 | `inbox` | Tasks not yet filed |
-| `today` | Today's calendar events (the calendars the user shows), then today's tasks, then This Evening's |
-| `upcoming` | Scheduled tasks, each with its day as `section` |
+| `today` | Today's calendar events (the calendars the user shows), then the open projects due today or earlier, then today's tasks, then This Evening's |
+| `upcoming` | Scheduled tasks and the projects that start later, each with its day as `section`. A project comes first on its day. |
 | `anytime` | Placed tasks (in an area or project) that can be done now |
-| `someday` | Tasks deferred to Someday |
-| `logbook` | Finished tasks, newest first, at most 500 |
+| `someday` | The projects deferred to Someday, then the tasks |
+| `logbook` | Finished tasks, newest first, at most 500, with the finished projects among them |
 | `trash` | Trashed tasks |
-| `project:<id>` | A project's tasks |
+| `project:<id>` | A project's tasks: those under no heading first, then each heading's |
 | `area:<id>` | The tasks filed directly in an area, not in its projects |
+
+### `GetViewWithTag(token s, view s, tag s) → (revision s, items aa{sv})`
+
+**Needs:** Read.
+
+`GetView` narrowed as the window's tag filter narrows it, to the tag named `tag` (ignoring case). The view keeps the tasks with the tag or a tag nested under it, by their own tags or their project's or area's, and the projects with it. Calendar events have no tags, so none are listed. The revision is the whole view's, the same one `GetView` gives, so it can be passed to `Apply`. An unknown tag is refused with `NotFound`.
+
+### `CalendarState(token s) → (read b, why s)`
+
+**Needs:** Read.
+
+Whether Today's calendar events were read: `(true, "")`, or `(false, why)`. Without a read, Today lists no events. The reasons are: the user turned events off, the calendar service can't be read, or no read has happened yet (above).
 
 ### `Find(token s, query s) → aa{sv}`
 
@@ -140,7 +155,7 @@ Returns the tasks, projects and areas whose titles match, as Quick Find shows th
 
 **Needs:** Read.
 
-Returns one task, project or area by its ID.
+Returns one task, project or area by its ID, with its place. For a task, that is the sidebar views that list it (`lists`), the titles of its project, area and heading, and its checklist. For a project, it is its area's title.
 
 ### `ListProjects(token s) → aa{sv}` and `ListAreas(token s) → aa{sv}`
 
@@ -225,12 +240,16 @@ There is no method to undo over the interface: undoing an agent's action is the 
 - a background start hands over without showing a window;
 - the automation interface answers on the bus name and refuses a client a new install doesn't know;
 - calls count as activity;
-- an idle instance quits only after the idle period, and never while sync is on.
+- an idle instance quits only after the idle period, and never while sync is on;
+- the interface gets the events the window shows today, of the calendars shown, or why there are none.
 
+`matters-ui`'s `calendar` tests check that a wait for the first read ends with the read, or at its deadline.
 
 `crates/matters-automation/tests/reads.rs` serves the interface to a client over a socket pair, so no bus daemon is needed. The tests cover:
-- every view;
-- items' keys;
+- every view, with the projects listed beside its tasks;
+- a view narrowed to a tag, as the window's tag filter narrows it;
+- items' keys, and the place and checklist `Get` gives;
+- `CalendarState`, with events read, not read and not served;
 - revisions;
 - unknown views and IDs;
 - for every method, refusal of a missing, unknown or revoked token and of a missing permission.
@@ -247,4 +266,4 @@ There is no method to undo over the interface: undoing an agent's action is the 
 - dates that read differently by locale;
 - with sync on, a batch is one journal row and the engine agrees with the rows.
 
-In `matters-core`, `tests/batch_tests.rs` covers the batches themselves: one record, all or nothing, the size cap and request IDs.
+In `matters-core`, `tests/views_listing_tests.rs` checks the views `Get` says a task is in against each view's own listing. `tests/batch_tests.rs` covers the batches themselves: one record, all or nothing, the size cap and request IDs.

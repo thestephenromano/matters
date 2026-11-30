@@ -17,11 +17,12 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use matters_automation::{Automation, Clients, DbClients, MemoryClients, BUS_NAME, OBJECT_PATH};
-use matters_core::Database;
+use matters_core::calendar::{events_by_day, Event};
+use matters_core::{CalendarSettings, Database};
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::{interface, Connection, OwnedVariant, Variant};
 
@@ -193,6 +194,59 @@ pub async fn claim_on(address: Option<&str>, background: bool) -> zbus::Result<C
     Ok(Claim::Running)
 }
 
+/// How long after the interface starts serving a call waits for the
+/// window's first calendar read (decided on #205). The call that started
+/// Matters can come before it; later ones never wait.
+pub const FIRST_READ_WAIT: Duration = Duration::from_secs(3);
+
+/// When the automation interface started serving.
+static SERVED_AT: OnceLock<Instant> = OnceLock::new();
+
+/// Today's calendar events for the automation interface: those the window
+/// shows, from its own reader and the user's calendar choices, never a
+/// second reader. Waits for the first read until [`FIRST_READ_WAIT`] after
+/// serving started; without one, why there are none.
+fn today_events(today: jiff::civil::Date) -> Result<Vec<Event>, String> {
+    let deadline = *SERVED_AT.get_or_init(Instant::now) + FIRST_READ_WAIT;
+    events_shown(
+        &crate::calendar::wait_for_read(deadline),
+        &crate::bridge::calendar_settings(),
+        today,
+    )
+}
+
+/// The events of `today` that `read` holds and `shown` shows, or why
+/// there are none.
+fn events_shown(
+    read: &crate::calendar::Snapshot,
+    shown: &CalendarSettings,
+    today: jiff::civil::Date,
+) -> Result<Vec<Event>, String> {
+    if !shown.show_events {
+        return Err("calendar events are turned off in Matters' preferences".into());
+    }
+    if let Some(problem) = &read.problem {
+        return Err(format!("calendar events could not be read: {problem}"));
+    }
+    let tomorrow = today.tomorrow().map_err(|e| e.to_string())?;
+    match read.window {
+        Some((from, until)) if from <= today && tomorrow <= until => {}
+        _ => return Err("calendar events have not been read yet".into()),
+    }
+    let shown: Vec<Event> = read
+        .events
+        .iter()
+        .filter(|e| shown.shows(&e.calendar_id))
+        .cloned()
+        .collect();
+    Ok(events_by_day(&shown, today, tomorrow)
+        .remove(&today)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|day| day.event)
+        .collect())
+}
+
 /// Serve the automation interface over the app's database, to the clients
 /// this device allows (#200). A new install allows none over D-Bus: agent
 /// access is off until the user allows a client in preferences. If the
@@ -205,9 +259,11 @@ pub fn serve_automation(conn: &Connection, db: Database) -> zbus::Result<()> {
             Arc::new(MemoryClients::default())
         }
     };
+    SERVED_AT.get_or_init(Instant::now);
     let automation = Automation::new(db, clients)
         .with_activity(touch)
-        .with_changed(changed);
+        .with_changed(changed)
+        .with_events(Box::new(today_events));
     zbus::block_on(conn.object_server().at(OBJECT_PATH, automation))?;
     Ok(())
 }
@@ -224,6 +280,71 @@ mod tests {
         assert!(!idle_expired_at(1_000 + period * 10, 1_000, true));
         // A clock that went back never makes it quit early.
         assert!(!idle_expired_at(0, 1_000, false));
+    }
+
+    fn event(id: &str, calendar: &str, from: (i16, i8, i8), to: (i16, i8, i8)) -> Event {
+        let at = |(y, m, d): (i16, i8, i8)| jiff::civil::date(y, m, d).at(9, 0, 0, 0);
+        Event {
+            id: id.into(),
+            calendar_id: calendar.into(),
+            title: id.into(),
+            start: at(from),
+            end: at(to),
+            all_day: false,
+        }
+    }
+
+    #[test]
+    fn the_interface_gets_the_events_the_window_shows_today_or_why_not() {
+        let today = jiff::civil::date(2026, 11, 30);
+        let read = crate::calendar::Snapshot {
+            calendars: Vec::new(),
+            events: vec![
+                event("today", "work", (2026, 11, 30), (2026, 11, 30)),
+                event("hidden", "home", (2026, 11, 30), (2026, 11, 30)),
+                event("tomorrow", "work", (2026, 12, 1), (2026, 12, 1)),
+                event("trip", "work", (2026, 11, 29), (2026, 12, 2)),
+            ],
+            problem: None,
+            window: Some((today, jiff::civil::date(2026, 12, 15))),
+        };
+        let shown = CalendarSettings {
+            show_events: true,
+            hidden: vec!["home".into()],
+        };
+        let ids = |events: Vec<Event>| events.into_iter().map(|e| e.id).collect::<Vec<_>>();
+        assert_eq!(
+            ids(events_shown(&read, &shown, today).unwrap()),
+            ["trip", "today"],
+            "today's, of the calendars shown, those lasting days included, in the window's order"
+        );
+
+        let off = CalendarSettings {
+            show_events: false,
+            ..shown.clone()
+        };
+        let why = events_shown(&read, &off, today).unwrap_err();
+        assert!(why.contains("turned off"), "{why}");
+        let failed = crate::calendar::Snapshot {
+            problem: Some("no Evolution Data Server".into()),
+            ..read.clone()
+        };
+        let why = events_shown(&failed, &shown, today).unwrap_err();
+        assert!(why.contains("no Evolution Data Server"), "{why}");
+        for window in [
+            None,
+            Some((
+                jiff::civil::date(2026, 12, 1),
+                jiff::civil::date(2026, 12, 9),
+            )),
+        ] {
+            let unread = crate::calendar::Snapshot {
+                window,
+                ..read.clone()
+            };
+            let why = events_shown(&unread, &shown, today).unwrap_err();
+            assert!(why.contains("not been read"), "{window:?}: {why}");
+        }
     }
 
     /// A private bus daemon for one test, stopped when dropped.

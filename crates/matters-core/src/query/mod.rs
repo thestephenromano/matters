@@ -451,6 +451,41 @@ impl<'a> QueryEngine<'a> {
         })
     }
 
+    /// The sidebar views that list task `task_id`, by the rules the views
+    /// themselves use, in [`View::sidebar`] order. Today and Anytime can
+    /// both hold a task. A task in the Trash only through its project or
+    /// area is in none of them. Empty for an unknown task.
+    pub fn views_listing(&self, task_id: &str, reference_date: Date) -> Result<Vec<View>> {
+        let listed = self.listed();
+        let open = |rule: &str| format!("CASE WHEN {LIVE} AND {listed} AND ({rule}) THEN 1 END");
+        let sql = format!(
+            "SELECT {}, {}, {}, {}, {},
+                CASE WHEN {LIVE} AND {} AND ({LOGBOOK_WHERE}) THEN 1 END,
+                CASE WHEN {TRASH_WHERE} THEN 1 END
+             FROM tasks WHERE id = ?2",
+            open(INBOX_WHERE),
+            open(TODAY_WHERE),
+            open(UPCOMING_WHERE),
+            open(ANYTIME_WHERE),
+            open(SOMEDAY_WHERE),
+            self.logged(),
+        );
+        let held = self.db.with_conn(|conn| {
+            Ok(conn
+                .query_row(&sql, params![reference_date.to_string(), task_id], |r| {
+                    (0..7)
+                        .map(|i| r.get::<_, Option<i64>>(i).map(|v| v.is_some()))
+                        .collect::<rusqlite::Result<Vec<bool>>>()
+                })
+                .optional()?)
+        })?;
+        Ok(View::sidebar()
+            .into_iter()
+            .zip(held.unwrap_or_default())
+            .filter_map(|(view, held)| held.then_some(view))
+            .collect())
+    }
+
     /// Badge counts for every sidebar view in one aggregate query, without
     /// loading any rows.
     pub fn counts(&self, reference_date: Date) -> Result<ViewCounts> {
