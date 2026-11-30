@@ -331,13 +331,19 @@ async fn run_schedule(seed: u64, steps: usize) {
 }
 
 /// The recorded seeds every change runs. The weekly suite runs many more:
-/// `MATTERS_CONVERGENCE_SEEDS=<n>` runs seeds 1 to n, and
+/// `MATTERS_CONVERGENCE_SEEDS=<n>` runs seeds 1 to n,
+/// `MATTERS_CONVERGENCE_SEED=<s>` replays seed s alone, and
 /// `MATTERS_CONVERGENCE_STEPS` sets the steps of each (default 60).
 #[tokio::test(flavor = "multi_thread")]
 async fn recorded_schedules_converge() {
-    let seeds: Vec<u64> = match std::env::var("MATTERS_CONVERGENCE_SEEDS") {
-        Ok(n) => (1..=n.parse::<u64>().expect("a seed count")).collect(),
-        Err(_) => vec![1, 2, 3, 5, 8, 13, 21, 34],
+    let seeds: Vec<u64> = if let Ok(seed) = std::env::var("MATTERS_CONVERGENCE_SEED") {
+        vec![seed.parse().expect("a seed")]
+    } else {
+        match std::env::var("MATTERS_CONVERGENCE_SEEDS") {
+            Ok(n) => (1..=n.parse::<u64>().expect("a seed count")).collect(),
+            // 31: a checkpoint once passed a record it left out (#45).
+            Err(_) => vec![1, 2, 3, 5, 8, 13, 21, 31, 34],
+        }
     };
     let steps = std::env::var("MATTERS_CONVERGENCE_STEPS")
         .map(|s| s.parse().expect("a step count"))
