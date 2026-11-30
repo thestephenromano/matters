@@ -107,6 +107,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
+        <source>%1 changed %n items</source>
+        <translation>
+            <numerusform>%1 changed %n item</numerusform>
+            <numerusform>%1 changed %n items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n tasks moved</source>
         <translation>
             <numerusform>%n task moved</numerusform>
@@ -699,6 +706,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>History…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Allow a new client</source>
         <translation type="unfinished"></translation>
     </message>
@@ -732,6 +747,76 @@
     </message>
     <message>
         <source>Copy the token</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Task</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Checklist item</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Some items were left as they are</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>changed since</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>no longer exists</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>now holds items it didn&apos;t make</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>couldn&apos;t be put back</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Everything else was undone. These are kept so that no later change is lost:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 “%2”: %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>What %1 changed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <translation>
+            <numerusform>%1 and %n more</numerusform>
+            <numerusform>%1 and %n more</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Nothing in the last 14 days.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n items</source>
+        <translation>
+            <numerusform>%n item</numerusform>
+            <numerusform>%n items</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Undone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Undo the changes of %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

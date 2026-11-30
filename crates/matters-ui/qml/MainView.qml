@@ -227,6 +227,25 @@ Item {
         undoTimer.restart();
     }
 
+    // The notice for an outside action (#204), named by its client and
+    // read out by screen readers: it arrives without the user doing
+    // anything, so they would not otherwise know.
+    function showOutsideAction(action, clientId, clientName, items) {
+        const name = automationDialog.nameOf({ id: clientId, name: clientName });
+        const text = qsTr("%1 changed %n items", "", items).arg(name);
+        showUndo("outside", String(action), text);
+        undoToast.Accessible.announce(text);
+    }
+
+    // Undo outside action `action` as one step (#204), and list what was
+    // left as it is.
+    function undoOutsideAction(action) {
+        const undone = JSON.parse(controller.undoOutsideAction(action));
+        if (undone.left.length > 0)
+            outsideLeftDialog.show(undone.left);
+        return undone;
+    }
+
     function hideUndo() {
         undoKind = "";
         undoTimer.stop();
@@ -247,6 +266,11 @@ Item {
             controller.restoreChecklistItem();
         } else if (undoKind === "batch") {
             controller.restoreRememberedTasks();
+        } else if (undoKind === "outside") {
+            const action = Number(undoId);
+            hideUndo();
+            undoOutsideAction(action);
+            return;
         }
         hideUndo();
     }
@@ -458,6 +482,11 @@ Item {
         target: controller
         function onReminderOpened(taskId) {
             root.openFromReminder(taskId);
+        }
+        // An agent or tool changed something over the automation interface
+        // (#204): the lists have reloaded; offer to undo it.
+        function onOutsideActionMade(action, clientId, clientName, items) {
+            root.showOutsideAction(action, clientId, clientName, items);
         }
     }
 
@@ -4011,11 +4040,14 @@ Item {
     // =========================================================================
     Timer {
         id: undoTimer
-        interval: 5000
+        // An outside action arrives unasked, so its notice stays longer;
+        // it can still be undone from Preferences once it has gone.
+        interval: root.undoKind === "outside" ? 10000 : 5000
         onTriggered: root.hideUndo()
     }
 
     Rectangle {
+        id: undoToast
         objectName: "undoToast"
         visible: root.undoKind !== ""
         z: 10
@@ -4035,7 +4067,7 @@ Item {
             Text {
                 objectName: "undoText"
                 // Headings and checklist items are deleted, not trashed.
-                text: root.undoKind === "batch" ? root.undoTitle
+                text: root.undoKind === "batch" || root.undoKind === "outside" ? root.undoTitle
                     : root.undoKind === "heading" ? qsTr("Heading “%1” deleted").arg(root.undoTitle)
                     : root.undoKind === "checklist" ? qsTr("Checklist item “%1” deleted").arg(root.undoTitle)
                     : root.undoKind === "project" ? qsTr("Project “%1” moved to Trash").arg(root.undoTitle)
@@ -5074,10 +5106,11 @@ Item {
                             }
                         }
                         RowLayout {
-                            visible: clientRow.modelData.id !== "links"
                             spacing: 4
                             Button {
                                 objectName: "automationReset-" + clientRow.modelData.id
+                                // Links has no token.
+                                visible: clientRow.modelData.id !== "links"
                                 text: clientRow.modelData.allowed ? qsTr("Reset Token") : qsTr("Allow")
                                 Accessible.name: qsTr("%1: %2").arg(automationDialog.nameOf(clientRow.modelData)).arg(text)
                                 onClicked: {
@@ -5090,12 +5123,23 @@ Item {
                             }
                             Button {
                                 objectName: "automationRevoke-" + clientRow.modelData.id
-                                visible: clientRow.modelData.allowed
+                                visible: clientRow.modelData.allowed && clientRow.modelData.id !== "links"
                                 text: qsTr("Revoke")
                                 Accessible.name: qsTr("%1: %2").arg(automationDialog.nameOf(clientRow.modelData)).arg(text)
                                 onClicked: {
                                     controller.revokeAutomationClient(clientRow.modelData.id);
                                     automationDialog.reload();
+                                }
+                            }
+                            Button {
+                                objectName: "automationHistory-" + clientRow.modelData.id
+                                text: qsTr("History…")
+                                Accessible.name: qsTr("%1: %2").arg(automationDialog.nameOf(clientRow.modelData)).arg(qsTr("History"))
+                                onClicked: {
+                                    const client = clientRow.modelData;
+                                    automationHistoryDialog.fromPage = true;
+                                    automationDialog.close();
+                                    automationHistoryDialog.show(client.id, automationDialog.nameOf(client));
                                 }
                             }
                             Button {
@@ -5213,6 +5257,205 @@ Item {
                         tokenField.selectAll();
                         tokenField.copy();
                         tokenField.deselect();
+                    }
+                }
+            }
+        }
+    }
+
+    // What an item is, as the record of outside actions names it (#204).
+    function itemKindText(kind) {
+        switch (kind) {
+        case "task": return qsTr("Task");
+        case "project": return qsTr("Project");
+        case "area": return qsTr("Area");
+        case "heading": return qsTr("Heading");
+        case "checklist_item": return qsTr("Checklist item");
+        }
+        return kind;
+    }
+
+    // The items Undo left as they are (#204), and why.
+    Dialog {
+        id: outsideLeftDialog
+        objectName: "outsideLeftDialog"
+        title: qsTr("Some items were left as they are")
+        modal: true
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
+        width: 480
+        // From what it lists: the column's height, not the scroll view's.
+        height: Math.min(outsideLeftColumn.implicitHeight + implicitHeaderHeight + implicitFooterHeight + topPadding + bottomPadding, parent.height - 80)
+        standardButtons: Dialog.Close
+
+        property var items: []
+
+        function show(left) {
+            items = left;
+            open();
+        }
+
+        function whyText(why) {
+            switch (why) {
+            case "changed": return qsTr("changed since");
+            case "gone": return qsTr("no longer exists");
+            case "holds": return qsTr("now holds items it didn't make");
+            }
+            return qsTr("couldn't be put back");
+        }
+
+        onOpened: standardButton(Dialog.Close).forceActiveFocus(Qt.TabFocusReason)
+        // Back to the history it was undone from, or the list.
+        onClosed: {
+            if (automationHistoryDialog.visible)
+                automationHistoryDialog.standardButton(Dialog.Close).forceActiveFocus(Qt.TabFocusReason);
+            else
+                taskListView.forceActiveFocus();
+        }
+
+        ScrollView {
+            anchors.fill: parent
+            contentWidth: availableWidth
+            clip: true
+
+            Column {
+                id: outsideLeftColumn
+                width: parent.width
+                spacing: 4
+
+                Label {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Everything else was undone. These are kept so that no later change is lost:")
+                }
+                Repeater {
+                    model: outsideLeftDialog.items
+                    delegate: Label {
+                        required property var modelData
+                        objectName: "outsideLeftItem"
+                        width: outsideLeftColumn.width
+                        wrapMode: Text.WordWrap
+                        text: qsTr("%1 “%2”: %3").arg(root.itemKindText(modelData.kind)).arg(modelData.title).arg(outsideLeftDialog.whyText(modelData.why))
+                        Accessible.name: text
+                    }
+                }
+            }
+        }
+    }
+
+    // What a client did, newest first, each undoable once (#204): kept for
+    // 14 days, up to the last 100 actions.
+    Dialog {
+        id: automationHistoryDialog
+        objectName: "automationHistoryDialog"
+        title: qsTr("What %1 changed").arg(clientName)
+        modal: true
+        x: (parent.width - width) / 2
+        y: 40
+        width: 520
+        // From what it lists: the column's height, not the scroll view's.
+        height: Math.min(historyColumn.implicitHeight + implicitHeaderHeight + implicitFooterHeight + topPadding + bottomPadding, parent.height - 80)
+        standardButtons: Dialog.Close
+
+        property string clientId: ""
+        property string clientName: ""
+        property var actions: []
+        // Opened from Agents and Tools, which it goes back to.
+        property bool fromPage: false
+
+        function show(id, name) {
+            clientId = id;
+            clientName = name;
+            open();
+        }
+
+        function reload() {
+            actions = JSON.parse(controller.outsideActionsJson(clientId));
+        }
+
+        // When action `a` was made: its day and time.
+        function whenText(a) {
+            const d = new Date(a.at);
+            return qsTr("%1, %2").arg(root.localDate(d, "weekday-day-month")).arg(d.toLocaleTimeString(Qt.locale(), Locale.ShortFormat));
+        }
+
+        // What action `a` changed, in a line: the first few titles.
+        function summary(a) {
+            const titles = a.items.slice(0, 3).map(i => "“" + i.title + "”");
+            const more = a.items.length - titles.length;
+            return more > 0 ? qsTr("%1 and %n more", "", more).arg(titles.join(", ")) : titles.join(", ");
+        }
+
+        onAboutToShow: reload()
+        onOpened: standardButton(Dialog.Close).forceActiveFocus(Qt.TabFocusReason)
+        // Back to the page it was opened from.
+        onClosed: {
+            if (fromPage)
+                automationDialog.open();
+            else
+                taskListView.forceActiveFocus();
+            fromPage = false;
+        }
+
+        ScrollView {
+            anchors.fill: parent
+            contentWidth: availableWidth
+            clip: true
+
+            // A Column, not a ColumnLayout: a layout filled while its
+            // dialog is closed can keep its empty-list layout once open.
+            Column {
+                id: historyColumn
+                width: parent.width
+                spacing: 6
+
+                Label {
+                    objectName: "automationHistoryEmpty"
+                    visible: automationHistoryDialog.actions.length === 0
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Nothing in the last 14 days.")
+                }
+                Repeater {
+                    model: automationHistoryDialog.actions
+                    delegate: RowLayout {
+                        id: actionRow
+                        required property var modelData
+                        width: historyColumn.width
+                        spacing: 8
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Label {
+                                objectName: "automationHistoryWhen"
+                                Layout.fillWidth: true
+                                font.bold: true
+                                text: automationHistoryDialog.whenText(actionRow.modelData) + " · " + qsTr("%n items", "", actionRow.modelData.items.length)
+                                Accessible.name: text
+                            }
+                            Label {
+                                objectName: "automationHistorySummary"
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                color: root.colTextSecondary
+                                text: automationHistoryDialog.summary(actionRow.modelData)
+                                Accessible.name: text
+                            }
+                        }
+                        Button {
+                            objectName: "automationHistoryUndo-" + actionRow.modelData.id
+                            enabled: !actionRow.modelData.undone
+                            text: actionRow.modelData.undone ? qsTr("Undone") : qsTr("Undo")
+                            Accessible.name: qsTr("Undo the changes of %1").arg(automationHistoryDialog.whenText(actionRow.modelData))
+                            onClicked: {
+                                const action = actionRow.modelData.id;
+                                if (root.undoKind === "outside" && Number(root.undoId) === action)
+                                    root.hideUndo();
+                                root.undoOutsideAction(action);
+                                automationHistoryDialog.reload();
+                            }
+                        }
                     }
                 }
             }

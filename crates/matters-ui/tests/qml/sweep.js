@@ -144,11 +144,16 @@ function run(t, view, look, name) {
     view.showUndo("task", id, name("inbox"));
     look("the Undo notice");
     view.hideUndo();
+    view.showOutsideAction(1, "links", "Links", 2);
+    look("the notice of an outside action");
+    view.hideUndo();
 
     popup("quickFindDialog", p => p.open());
     popup("preferencesDialog", p => p.open());
     popup("automationDialog", p => p.open());
     popup("automationTokenDialog", p => p.show(name("agent"), name("token")));
+    popup("automationHistoryDialog", p => p.show("links", name("agent")));
+    popup("outsideLeftDialog", p => p.show([{ title: name("left"), kind: "task", why: "changed" }]));
     popup("syncDialog", p => p.open());
     popup("syncLeaveDialog", p => p.open());
     popup("tagsDialog", p => p.open());
