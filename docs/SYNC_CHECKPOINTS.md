@@ -28,12 +28,14 @@ The coverage statement names:
 - every writer chain the snapshot includes, as its author, incarnation, number of records and head record hash;
 - the engine's version vector and frontier;
 - the record hashes of pending records the checkpoint carries;
-- the author's relay cursor;
+- the author's relay cursor: how far it has read the record log, but no further than just before the earliest record it holds and leaves out (below);
 - the payload's SHA-384 and length.
 
 The checkpoint's ID is the SHA-384 of the canonical statement.
 
 The payload is the snapshot followed by the pending records' original bytes. These are records the author has received but could not apply yet, because a dependency is missing or they wait for a key or an admission. Loro's snapshots leave out imports that are still pending, so the checkpoint carries them itself. [Loro persistence](https://loro.dev/docs/tutorial/persistence)
+
+**A checkpoint's cursor never passes a record it leaves out.** It carries only pending records whose author's signature was checked. Records kept without authentication, for example from a device whose admission the author has not received yet, never travel, and neither do records let go of to the unauthenticated budget. The cursor therefore stops just before the earliest of them in the log, so a device starting from the checkpoint reads them itself. Where the place of one is unknown (kept before the relay's generation changed, or carried in at the author's own start) or is the log's first entry, the checkpoint has no cursor, and no device starts from it. Records read again past the cursor that the checkpoint covers are recognised as covered (below). Forged records that never authenticate hold the cursor back for good. That costs a starting device a longer read of the log, never a record.
 
 **Snapshot records stand outside the data chains.** Their `previous-record-hash` is null and no data record names one as its predecessor. A receiver dispatches them by kind before any chain check. A device can therefore publish a checkpoint at any time without changing what any writer's next data record must name.
 
@@ -96,7 +98,7 @@ A device that has just joined asks the relay for the newest snapshot records (`G
 
 The drain that follows receives each carried record as if fresh, so it is authenticated on this device before it applies or waits.
 
-It then reads the log from the cursor. Every record after it is tail: it either names a covered head as its predecessor, or it starts a later chain.
+It then reads the log from the cursor. Every record after it is either tail, naming a covered head as its predecessor or starting a later chain, or a covered record met again, recognised as below.
 
 **Limit.** A fresh device holds no history, so the relay is its only source of freshness. It can check a checkpoint's structure, signatures and internal consistency. It cannot tell whether a newer checkpoint, or later records, are being withheld. Only an authorized writer can author a checkpoint. Its signature identifies that writer, but does not prove the snapshot matches the records it lists. A malicious member can author a dishonest checkpoint (SYNC_DESIGN.md threat model). Devices with history detect a contradiction at check 2 or 3. A fresh device cannot.
 

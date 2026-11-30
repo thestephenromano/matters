@@ -712,6 +712,55 @@ pub(super) fn walk_covered(conn: &Connection, joined: &Joined) -> Result<()> {
     Ok(())
 }
 
+/// Where a checkpoint made now may say its author has read the record log
+/// to: no further than just before the earliest record this device holds
+/// but neither applied nor carries, so a device starting from it reads that
+/// record again. Those are the records kept without authentication, which
+/// never travel in a checkpoint, and those let go of to their budget
+/// (`sync_rewind`). Records it reads again that the checkpoint covers are
+/// recognised as covered ([`walk_covered`]).
+///
+/// A kept record whose place in this generation's log is unknown, carried
+/// in or kept before the relay's generation changed, leaves no cursor: a
+/// device does not start from the checkpoint and reads the whole log.
+fn placed_cursor(conn: &Connection, cursor: Option<Cursor>) -> Result<Option<Cursor>> {
+    let Some(mut cursor) = cursor else {
+        return Ok(None);
+    };
+    let unplaced: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sync_pending WHERE authenticated = 0 AND origin IS NULL",
+        [],
+        |r| r.get(0),
+    )?;
+    if unplaced > 0 {
+        return Ok(None);
+    }
+    let kept: Option<i64> = conn.query_row(
+        "SELECT MIN(origin) FROM sync_pending WHERE authenticated = 0",
+        [],
+        |r| r.get(0),
+    )?;
+    let let_go: Option<i64> = conn
+        .query_row(
+            "SELECT sequence FROM sync_rewind WHERE generation = ?1",
+            params![cursor.generation.as_slice()],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let earliest = match (kept, let_go) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
+    if let Some(earliest) = earliest {
+        let before = u64::try_from(earliest - 1).unwrap_or(0);
+        if before == 0 {
+            return Ok(None);
+        }
+        cursor.sequence = cursor.sequence.min(before);
+    }
+    Ok(Some(cursor))
+}
+
 /// Whether this device has received, written and read nothing of the
 /// collection yet.
 fn nothing_synced(conn: &Connection) -> Result<bool> {
@@ -790,7 +839,7 @@ impl Database {
                 writers: writers(&tx, joined)?,
                 version: crdt::encode_version(&doc.version()),
                 frontiers: doc.frontiers(),
-                cursor,
+                cursor: placed_cursor(&tx, cursor)?,
             };
             let checkpoint = Checkpoint::new(statement, doc.snapshot()?, pending)?;
             let id = checkpoint.id()?;

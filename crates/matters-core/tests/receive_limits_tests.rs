@@ -377,6 +377,32 @@ fn a_genuine_record_a_flood_evicted_is_read_again_once_its_manifest_arrives() {
     assert_eq!(d.b.sync_cursor(Log::Records).unwrap(), Some(at(3)));
 }
 
+/// A checkpoint says its author read the log no further than just before
+/// the earliest record it holds but leaves out: the earliest evicted, here
+/// before the earliest still kept. When that is the log's first entry, it
+/// says nothing, and no device starts from it (#45).
+#[test]
+fn a_checkpoint_reads_no_further_than_the_earliest_record_let_go() {
+    let d = devices();
+    page(&d.b, 1, &records(&d.a));
+    let forgeries = flood(&d.b);
+    let high = 2 + forgeries.len() as u64;
+    page(&d.b, 3, &forgeries);
+    assert_eq!(rewind_row(&d.b).map(|(_, at, _)| at), Some(3), "evicted");
+    let cursor = |sequence| Cursor {
+        generation: GENERATION,
+        sequence,
+    };
+    d.b.create_checkpoint(Some(cursor(high))).unwrap().unwrap();
+    assert_eq!(
+        d.b.latest_checkpoint().unwrap().unwrap().cursor,
+        Some(cursor(2))
+    );
+    page(&d.c, 1, &flood(&d.c));
+    d.c.create_checkpoint(Some(cursor(high))).unwrap().unwrap();
+    assert_eq!(d.c.latest_checkpoint().unwrap().unwrap().cursor, None);
+}
+
 /// A remembered place, as an eviction left it.
 fn rewind_row(db: &Database) -> Option<(Vec<u8>, i64, Vec<u8>)> {
     db.with_conn(|c| {
