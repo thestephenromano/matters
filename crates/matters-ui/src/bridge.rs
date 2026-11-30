@@ -157,7 +157,7 @@ pub mod qobject {
         #[qproperty(QString, sync_kit_json)]
         /// The relay operator's command for a new collection, or empty.
         #[qproperty(QString, sync_provision_command)]
-        /// Member devices, as JSON `[{id, short, thisDevice, admin}]`.
+        /// Member devices, as JSON `[{id, short, thisDevice, admin, forked}]`.
         #[qproperty(QString, sync_devices_json)]
         #[qproperty(bool, sync_admin)]
         #[qproperty(QString, sync_error)]
@@ -1379,6 +1379,7 @@ impl qobject::AppController {
                     "short": d.short,
                     "thisDevice": d.this_device,
                     "admin": d.admin,
+                    "forked": d.forked,
                 })
             })
             .collect();

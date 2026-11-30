@@ -162,10 +162,12 @@ impl Database {
                 ));
             }
             let tx = conn.transaction()?;
-            // Another open of this database took over the writer: refuse
-            // before anything is written, so the caller can reload (#45).
+            // Another open of this database took over the writer, or
+            // another copy of it closed the writer: refuse before anything
+            // is written (#45).
             if let Some(sealing) = keys.sealing.as_ref() {
                 super::sealing::fence(&tx, sealing)?;
+                super::sealing::still_open(sealing, keys.membership.as_ref())?;
             }
             let before = engine.as_ref().map(Document::version);
             let mut writer = Writer {

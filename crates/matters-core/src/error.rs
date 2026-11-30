@@ -52,6 +52,15 @@ pub enum MattersError {
     #[error("This database was opened again elsewhere; reload it to keep editing")]
     Superseded,
 
+    /// Another copy of this database (a restored backup, or a copy of the
+    /// file) has written as this device and closed this copy's writer
+    /// (#45). Its edits past that point fork the device's history on every
+    /// other device, so this copy seals nothing more, and nothing was
+    /// written. The collection's admin removes the device to choose which
+    /// history counts; it can then join again.
+    #[error("Another copy of this database has synced as this device, so this device's history forked. Nothing was written. Ask the collection's admin to remove this device, then join again")]
+    Forked,
+
     /// A batch of changes would record more than one sync record holds:
     /// nothing changed. It is never split; send smaller batches (#203).
     #[error("These changes are too large to record at once ({bytes} bytes; the limit is {limit})")]

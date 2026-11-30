@@ -5,10 +5,10 @@ import matters
 // Sync (#42) as a person uses it, with the keyboard: the ways in for a device
 // that does not sync, a damaged invitation, starting a collection with no
 // relay to reach, the recovery kit shown once, and stopping with changes not
-// yet on the relay. Then adding a device with no relay to reach, and
-// reloading a database opened elsewhere (#45). The sync session keeps its
-// keys in memory (tests/ui.rs) and is shared with the other tests, so each
-// ends where it began: not syncing.
+// yet on the relay. Then adding a device with no relay to reach, a forked
+// device's row, and reloading a database opened elsewhere (#45). The sync
+// session keeps its keys in memory (tests/ui.rs) and is shared with the
+// other tests, so each ends where it began: not syncing.
 Item {
     width: 960
     height: 680
@@ -166,6 +166,28 @@ Item {
             compare(controller.syncLeave(true), 0);
             compare(controller.syncPhase, "off");
             close(d);
+        }
+
+        // Two copies of a device wrote, so its history forked (#45): its
+        // row in the dialog says so in plain words, and the others' rows do
+        // not. The view is set as a refresh sets it (bridge.rs).
+        function test_a_forked_device_says_so_on_its_row() {
+            compare(controller.syncPhase, "off");
+            controller.syncPhase = "on";
+            controller.syncDevicesJson = JSON.stringify([
+                {id: "aa", short: "aaaaaaaa", thisDevice: true, admin: true, forked: false},
+                {id: "bb", short: "bbbbbbbb", thisDevice: false, admin: false, forked: true}]);
+            const d = open();
+            const row = name => findChild(d, name);
+            tryVerify(() => row("syncForked-bbbbbbbb") !== null && row("syncForked-bbbbbbbb").visible,
+                      2000, "the forked device's row says so");
+            const text = row("syncForked-bbbbbbbb").text;
+            verify(text.indexOf("two copies of it wrote") >= 0, text);
+            verify(text.indexOf("Remove it") >= 0, text);
+            verify(!row("syncForked-aaaaaaaa").visible, "the others' rows say nothing");
+            close(d);
+            controller.syncDevicesJson = "[]";
+            controller.syncPhase = "off";
         }
 
         // Another open of the database (matters-syncd, or another Matters)

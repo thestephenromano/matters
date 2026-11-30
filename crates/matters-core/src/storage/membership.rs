@@ -878,6 +878,34 @@ impl Database {
     }
 }
 
+impl Database {
+    /// The current members whose writer lineage is frozen on fork evidence
+    /// (#45): two signed definitions of one writer the authority holds, or
+    /// a record this device holds that contradicts the device's own chain
+    /// or handoff, such as two copies of its database both writing. Their
+    /// records apply nowhere until the admin removes the device, whose
+    /// closing frontier then chooses what counts.
+    pub fn forked_members(&self) -> Result<Vec<authority::Hash>> {
+        let frozen_here: Vec<authority::Hash> = self
+            .frozen_lineages()?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        self.with_sealing(|_, _, sync| {
+            let Some(joined) = sync.membership.as_ref() else {
+                return Ok(Vec::new());
+            };
+            let a = &joined.authority;
+            Ok(a.members()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|m| m.id)
+                .filter(|id| frozen_here.contains(id) || a.lineage_frozen(HOME_DOCUMENT, id))
+                .collect())
+        })
+    }
+}
+
 /// What leaving a collection did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeftCollection {

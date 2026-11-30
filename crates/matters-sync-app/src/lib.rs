@@ -116,6 +116,10 @@ pub struct Device {
     pub short: String,
     pub this_device: bool,
     pub admin: bool,
+    /// Its history forked (two copies of it wrote, or it signed two
+    /// definitions of one writer): its later edits apply nowhere until the
+    /// admin removes it (#45).
+    pub forked: bool,
 }
 
 /// Everything an interface shows about sync.
@@ -404,6 +408,7 @@ impl SyncApp {
         let unsent = db.outgoing_records().map(|r| r.len()).unwrap_or(0)
             + db.outgoing_controls().map(|c| c.len()).unwrap_or(0);
         let membership = db.sync_membership().ok();
+        let forked = db.forked_members().unwrap_or_default();
         let admin = membership.as_ref().and_then(|m| {
             db.sync_controls().ok().and_then(|controls| {
                 let mut admin = None;
@@ -434,6 +439,7 @@ impl SyncApp {
                             short: id[..8].iter().map(|b| format!("{b:02x}")).collect(),
                             this_device: *id == m.device,
                             admin: admin.is_some_and(|(a, _)| a == *id),
+                            forked: forked.contains(id),
                         })
                         .collect();
                     v.admin = admin.is_some_and(|(a, d)| a == d);

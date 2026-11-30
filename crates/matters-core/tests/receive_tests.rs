@@ -338,7 +338,7 @@ fn a_snapshot_in_place_of_an_update_is_refused() {
 }
 
 #[test]
-fn a_record_after_its_writers_signed_close_is_kept_and_never_applied() {
+fn a_record_past_its_own_devices_handoff_freezes_its_lineage() {
     let p = pair();
     p.b.add_task(&mut Task::new(id(3), "before the close", 2.0))
         .unwrap();
@@ -353,7 +353,10 @@ fn a_record_after_its_writers_signed_close_is_kept_and_never_applied() {
     for r in records(&b) {
         p.a.receive_record(&r).unwrap();
     }
-    // A record the old writer signs after its close never applies.
+    // A record the old writer signs after its close contradicts the
+    // handoff B itself signed, while B is a member: two copies of B wrote.
+    // It never applies, and B's lineage freezes (an admin's frontier
+    // recovers it; a removed device's writer would be after-close).
     let dk = keys(&p.b_keys);
     let late = {
         let doc = loro::LoroDoc::new();
@@ -365,15 +368,16 @@ fn a_record_after_its_writers_signed_close_is_kept_and_never_applied() {
     let record = forge_as(&b, &dk, old, Some(head), &late);
     assert_eq!(
         p.a.receive_record(&record).unwrap(),
-        Received::Pending(Waiting::AfterClose)
+        Received::Pending(Waiting::Frozen)
     );
+    assert_eq!(p.a.frozen_lineages().unwrap()[0].0, dk.id());
     // Its predecessor, signed before the close, did apply.
     assert!(titles(&p.a).contains(&"before the close".to_owned()));
     // Later deliveries retry it and still never apply it.
     for r in records(&b) {
         p.a.receive_record(&r).unwrap();
     }
-    assert_eq!(p.a.pending_records().unwrap()[0].1, "after-close");
+    assert_eq!(p.a.pending_records().unwrap()[0].1, "frozen");
 }
 
 #[test]
@@ -467,10 +471,30 @@ fn a_restored_copy_hands_off_the_other_copys_writer_at_the_head_it_holds() {
         .unwrap();
     assert_eq!(handoff.0.previous, later);
     assert_eq!(handoff.0.closing, Some(record_hash(&sealed)));
-    // Another device admits it after B's own claims.
+    // Another device admits it after B's own claims. B, writing on past
+    // that head, contradicts the handoff its own device signed: A freezes
+    // B's lineage rather than drop either copy's edits.
     let a_id = keys(&p.a_keys).id();
     deliver_controls(&b, &p.a, &a_id);
+    assert_eq!(p.a.receive_record(&sealed).unwrap(), Received::Applied);
     assert!(p.a.apply_control(&handoff.1, None).is_ok());
+    b.add_task(&mut Task::new(id(9), "from B, past the handoff", 9.0))
+        .unwrap();
+    b.rename_task(&id(9), "from B, further past").unwrap();
+    let mut past = records(&b);
+    let further = past.pop().unwrap();
+    let past = past.pop().unwrap();
+    // The later one first: it does not follow the closing head itself, but
+    // A holds B's old chain record by record, up to that head, so it lies
+    // past it all the same.
+    for r in [&further, &past] {
+        assert_eq!(
+            p.a.receive_record(r).unwrap(),
+            Received::Pending(Waiting::Frozen)
+        );
+    }
+    assert_eq!(p.a.frozen_lineages().unwrap()[0].0, b_id);
+    assert!(!titles(&p.a).contains(&"from B, past the handoff".to_owned()));
 }
 
 #[test]

@@ -195,6 +195,7 @@ fn a_collection_from_creation_to_recovery() {
         .wait_for(WAIT, |v| v.invitation.is_none() && v.devices.len() == 2));
     assert!(b.app.wait_for(WAIT, |_| title(&b.app, 1).is_some()));
     assert!(!b.app.view().admin);
+    assert!(a.app.view().devices.iter().all(|d| !d.forked));
     // Both edit.
     b.app
         .database()

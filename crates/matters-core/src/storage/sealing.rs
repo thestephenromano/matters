@@ -21,7 +21,7 @@
 use rusqlite::{params, OptionalExtension, Transaction};
 
 use super::db::Database;
-use super::membership::Claim;
+use super::membership::{Claim, Joined, HOME_DOCUMENT};
 use crate::error::{MattersError, Result};
 use matters_sync::{wire, ContentKey, SigningKey};
 
@@ -110,6 +110,26 @@ pub(crate) fn fence(tx: &Transaction<'_>, sealing: &Sealing) -> Result<()> {
         .optional()?;
     if newest.as_deref() != Some(sealing.incarnation.as_slice()) {
         return Err(MattersError::Superseded);
+    }
+    Ok(())
+}
+
+/// Refuse a write from this open's claimed writer once another copy of
+/// this database has closed it (#45): a restored backup or a copy of the
+/// file that read this copy's claim hands it off at the head it holds. A
+/// record sealed here would contradict that handoff and only freeze this
+/// device's lineage everywhere, so it is refused before anything is
+/// written ([`MattersError::Forked`]).
+pub(crate) fn still_open(sealing: &Sealing, joined: Option<&Joined>) -> Result<()> {
+    let closed = joined.is_some_and(|joined| {
+        sealing.claimed
+            && joined
+                .authority
+                .writer_history(HOME_DOCUMENT, sealing.incarnation)
+                .is_ok_and(|h| h.closed.is_some())
+    });
+    if closed {
+        return Err(MattersError::Forked);
     }
     Ok(())
 }
