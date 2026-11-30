@@ -547,45 +547,7 @@ impl Database {
     /// the headings (decided on #22). Returns what [`Self::restore_heading`]
     /// needs to undo it.
     pub fn delete_heading(&self, id: &str) -> Result<DeletedHeading> {
-        let now = crate::clock::now_millis();
-        self.write(
-            now,
-            |tx| {
-                let heading = tx
-                    .query_row(
-                        "SELECT id, project_id, title, sort_order, created_at, updated_at
-                         FROM headings WHERE id = ?1",
-                        params![id],
-                        Self::map_heading_row,
-                    )
-                    .optional()?
-                    .ok_or_else(|| MattersError::NotFound {
-                        entity: "heading",
-                        id: id.to_string(),
-                    })?;
-                let task_ids = super::sync::task_ids(
-                    tx,
-                    "SELECT id FROM tasks WHERE heading_id = ?1 ORDER BY id",
-                    id,
-                )?;
-                // Tasks lose the heading through `ON DELETE SET NULL`;
-                // clearing it here too keeps that true without the pragma.
-                tx.execute(
-                    "UPDATE tasks SET heading_id = NULL, updated_at = ?2 WHERE heading_id = ?1",
-                    params![id, now],
-                )?;
-                tx.execute("DELETE FROM headings WHERE id = ?1", params![id])?;
-                Ok(DeletedHeading { heading, task_ids })
-            },
-            |tx, deleted| {
-                let mut commands = vec![crate::crdt::Command::SetRemoved {
-                    id: id.into(),
-                    removed: true,
-                }];
-                commands.extend(super::sync::refile_in_order(tx, &deleted.task_ids)?);
-                Ok(commands)
-            },
-        )
+        self.batch(|w| w.delete_heading(id))
     }
 
     /// Undo [`Self::delete_heading`]: the heading comes back, with the tasks
@@ -676,13 +638,6 @@ impl Database {
     /// and Someday change together.
     pub fn set_task_schedule(&self, id: &str, schedule: &Schedule, today: Date) -> Result<()> {
         self.batch(|w| w.set_task_schedule(id, schedule, today))
-    }
-
-    /// Move a Today task between the daytime section and This Evening,
-    /// keeping its date (an overdue task stays overdue). A task with no
-    /// date that goes to This Evening is scheduled for `today`.
-    pub(crate) fn set_task_evening(&self, id: &str, evening: bool, today: Date) -> Result<()> {
-        self.batch(|w| w.set_task_evening(id, evening, today))
     }
 
     /// Set or clear a task's reminder (#60): the time of day it is due on
@@ -1513,6 +1468,49 @@ impl Writer<'_> {
             })?;
             w.create_heading(heading)
         })
+    }
+
+    /// [`Database::delete_heading`], in this batch.
+    pub fn delete_heading(&mut self, id: &str) -> Result<DeletedHeading> {
+        let now = crate::clock::now_millis();
+        self.write(
+            now,
+            |tx| {
+                let heading = tx
+                    .query_row(
+                        "SELECT id, project_id, title, sort_order, created_at, updated_at
+                         FROM headings WHERE id = ?1",
+                        params![id],
+                        Database::map_heading_row,
+                    )
+                    .optional()?
+                    .ok_or_else(|| MattersError::NotFound {
+                        entity: "heading",
+                        id: id.to_string(),
+                    })?;
+                let task_ids = super::sync::task_ids(
+                    tx,
+                    "SELECT id FROM tasks WHERE heading_id = ?1 ORDER BY id",
+                    id,
+                )?;
+                // Tasks lose the heading through `ON DELETE SET NULL`;
+                // clearing it here too keeps that true without the pragma.
+                tx.execute(
+                    "UPDATE tasks SET heading_id = NULL, updated_at = ?2 WHERE heading_id = ?1",
+                    params![id, now],
+                )?;
+                tx.execute("DELETE FROM headings WHERE id = ?1", params![id])?;
+                Ok(DeletedHeading { heading, task_ids })
+            },
+            |tx, deleted| {
+                let mut commands = vec![crate::crdt::Command::SetRemoved {
+                    id: id.into(),
+                    removed: true,
+                }];
+                commands.extend(super::sync::refile_in_order(tx, &deleted.task_ids)?);
+                Ok(commands)
+            },
+        )
     }
 
     /// [`Database::rename_heading`], in this batch.

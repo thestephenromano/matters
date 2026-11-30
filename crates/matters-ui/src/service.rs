@@ -204,7 +204,7 @@ pub fn serve_automation(conn: &Connection, db: Database) -> zbus::Result<()> {
     };
     let automation = Automation::new(db, clients)
         .with_activity(touch)
-        .with_changed(changed);
+        .with_changed(|_| changed());
     zbus::block_on(conn.object_server().at(OBJECT_PATH, automation))?;
     Ok(())
 }

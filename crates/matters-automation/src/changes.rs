@@ -14,6 +14,8 @@ use matters_core::{
 };
 use zbus::OwnedVariant;
 
+use matters_core::history::Recorder;
+
 use crate::clients::Permission;
 use crate::error::{Error, Result};
 
@@ -454,6 +456,38 @@ impl Run {
                 "there is no tag {name:?}; tags are made in Matters"
             ))
         })
+    }
+
+    /// Remember in `record` each item `change` may change, before it is
+    /// made (#204): its target, and a project's tasks when finishing or
+    /// reopening it closes or opens them. What it creates is recorded once
+    /// made. Completing a repeating task makes its next occurrence, which
+    /// is the series' doing and is not part of the action: undo reopens the
+    /// task as the window does, and the occurrence stays.
+    pub fn touch(&self, w: &Writer<'_>, record: &mut Recorder, change: &Change) -> Result<()> {
+        let target = match &change.op {
+            Op::CreateTask { .. }
+            | Op::CreateProject { .. }
+            | Op::CreateHeading { .. }
+            | Op::AddChecklistItem { .. }
+            | Op::CreateArea { .. } => return Ok(()),
+            Op::Update { id, .. }
+            | Op::RenameArea { id, .. }
+            | Op::Move { id, .. }
+            | Op::Place { id, .. }
+            | Op::Tag { id, .. }
+            | Op::Check { id, .. }
+            | Op::Trash { id, .. } => id,
+            Op::Finish { id, .. } | Op::Reopen { id } => {
+                let id = self.id(id)?;
+                record.touch(w, &id)?;
+                if w.query().project(&id)?.is_some() {
+                    record.touch_project_tasks(w, &id)?;
+                }
+                return Ok(());
+            }
+        };
+        Ok(record.touch(w, &self.id(target)?)?)
     }
 
     /// Make one change in batch `w`. Returns the ID of what it created.

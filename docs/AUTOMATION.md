@@ -187,6 +187,20 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 
 **The Links client** (`matters://` links, #69) never trashes or restores anything and never changes areas, whatever it was allowed.
 
+## The record and undo
+
+Each batch `Apply` makes is recorded on this device, in the same transaction, so a batch that is applied is always recorded and a refused one never is (#204, `matters_core::history`). The record holds the client's ID and name, the time, and every item the batch changed, with an image of each before and after. A retried `request` adds nothing, and nor does a batch that left every item as it was. The record is never synced. It keeps the actions of the last 14 days, up to the newest 100; whichever limit is reached first applies.
+
+An action is undone as one step, from the window. Every item it changed goes back as it was, through the same operations the window uses. Items it made go to the Trash; checklist items, which have no Trash, are deleted. The following are left as they are and listed to the user:
+
+- an item changed since the action (in the window, by another client or by sync). Order positions don't count, since moving other items can renumber them;
+- an item gone since (the Trash was emptied);
+- an item the action made that now holds items it did not make, and a project the action reopened that now has other open tasks.
+
+A repeating task the action completed is reopened as the window reopens one, and the next occurrence it made stays. A task or project finished again takes the time of the undo as its finish time. An action can be undone once.
+
+There is no method to undo over the interface: undoing an agent's action is the user's choice in the window.
+
 ## Errors
 
 | Name | When |

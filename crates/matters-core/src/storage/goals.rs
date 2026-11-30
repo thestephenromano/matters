@@ -8,6 +8,7 @@
 
 use rusqlite::{params, OptionalExtension};
 
+use super::batch::Writer;
 use super::Database;
 use crate::crdt::Command;
 use crate::error::{MattersError, Result};
@@ -58,6 +59,13 @@ impl Database {
     /// goal they served, and a task that doesn't repeat serves its
     /// project's goal. Undo sets the previous value back.
     pub fn set_series_goal(&self, id: &str, goal: Option<&str>) -> Result<()> {
+        self.batch(|w| w.set_series_goal(id, goal))
+    }
+}
+
+impl Writer<'_> {
+    /// [`Database::set_series_goal`], in this batch.
+    pub fn set_series_goal(&mut self, id: &str, goal: Option<&str>) -> Result<()> {
         check_goal(goal)?;
         let now = crate::clock::now_millis();
         self.write(
