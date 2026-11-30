@@ -626,10 +626,9 @@ fn plan<'i>(w: &Writer<'_>, items: &'i [Recorded]) -> Result<Plan<'i>> {
                 left.push(left_item(item, Why::Holds))
             }
             Some(before) => {
-                // A task goes back to the Trash in its own restore: it
-                // holds nothing that must go back first.
-                let container = matches!(item.kind, ItemKind::Project | ItemKind::Area);
-                if container && before.trashed() && !now.trashed() {
+                // A task goes back to the Trash in its own restore too;
+                // trashing it again changes nothing.
+                if before.trashed() && !now.trashed() {
                     remove.push((item, Step::Retrash(now.clone())));
                 }
                 restore.push((item, Step::Restore(before.clone())));
@@ -707,9 +706,8 @@ fn apply(w: &mut Writer<'_>, step: &Step, today: Date) -> Result<()> {
         Step::Restore(Image::Area { area, tags }) => restore_area(w, area, tags),
         Step::Restore(Image::Heading { heading }) => restore_heading(w, heading),
         Step::Restore(Image::ChecklistItem { item }) => restore_checklist_item(w, item),
+        // Trashing an item in the Trash already changes nothing.
         Step::Retrash(image) | Step::Remove(image) => match image {
-            // In the Trash already.
-            image if image.trashed() => Ok(()),
             Image::Task { task, .. } => w.trash_task(&task.id),
             Image::Project { project, .. } => w.trash_project(&project.id),
             Image::Area { area, .. } => w.trash_area(&area.id),
@@ -726,7 +724,9 @@ fn restore_project(w: &mut Writer<'_>, old: &Project, tags: &[String], today: Da
         return Ok(());
     };
     let id = old.id.as_str();
-    if old.trashed_at.is_none() && now.trashed_at.is_some() {
+    // Out of the Trash if it was out before: putting back one that isn't
+    // in the Trash changes nothing.
+    if old.trashed_at.is_none() {
         w.restore_project(id)?;
     }
     if old.area_id != now.area_id {
@@ -774,7 +774,9 @@ fn restore_area(w: &mut Writer<'_>, old: &Area, tags: &[String]) -> Result<()> {
         return Ok(());
     };
     let id = old.id.as_str();
-    if old.trashed_at.is_none() && now.trashed_at.is_some() {
+    // Out of the Trash if it was out before: putting back one that isn't
+    // in the Trash changes nothing.
+    if old.trashed_at.is_none() {
         w.restore_area(id)?;
     }
     if old.title != now.title {

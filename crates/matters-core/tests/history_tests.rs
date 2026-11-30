@@ -369,6 +369,54 @@ fn what_an_action_made_goes_to_the_trash_or_is_deleted() {
     assert!(db.get_checklist_item("c").unwrap().is_some());
 }
 
+/// Touched contents first, the items still go back containers first: the
+/// area comes out of the Trash before the project is filed in it again.
+#[test]
+fn items_go_back_containers_first_whatever_order_they_were_touched_in() {
+    let db = setting();
+    let action = act(&db, |w, rec| {
+        rec.touch(w, "p")?;
+        rec.touch(w, "a")?;
+        w.set_project_area("p", None)?;
+        w.trash_area("a")
+    });
+    let ids: Vec<String> = db
+        .outside_action(action)
+        .unwrap()
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(ids, ["p", "a"]);
+    assert_eq!(
+        undo(&db, action),
+        Undone {
+            restored: 2,
+            left: vec![]
+        }
+    );
+    assert!(area(&db, "a").trashed_at.is_none());
+    assert_eq!(project(&db, "p").area_id.as_deref(), Some("a"));
+}
+
+/// An item made and deleted again in the same action is no change, and
+/// isn't recorded.
+#[test]
+fn an_item_made_and_deleted_in_one_action_is_not_recorded() {
+    let db = setting();
+    let action = act(&db, |w, rec| {
+        w.add_checklist_item(&mut ChecklistItem::new("tc", "t", "Ask", 1.0))?;
+        rec.created("tc");
+        w.delete_checklist_item("tc")?;
+        rec.touch(w, "t")?;
+        w.rename_task("t", "Call back")
+    });
+    let items = db.outside_action(action).unwrap().unwrap().items;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, "t");
+}
+
 #[test]
 fn an_item_made_and_gone_again_is_nothing_to_undo() {
     let db = setting();
@@ -506,17 +554,20 @@ fn an_item_that_cannot_go_back_is_refused_and_the_rest_still_go() {
     let action = act(&db, |w, rec| {
         rec.touch(w, "p1")?;
         rec.touch(w, "t")?;
+        rec.touch(w, "c")?;
         w.set_task_home("p1", &Home::Inbox)?;
-        w.rename_task("t", "Call back")
+        w.rename_task("t", "Call back")?;
+        w.set_checklist_item_done("c", true)
     });
     // Its project is in the Trash now, so the task can't go back into it.
     db.trash_project("p").unwrap();
     let undone = undo(&db, action);
-    assert_eq!(undone.restored, 1);
+    assert_eq!(undone.restored, 2, "the other two");
     assert_eq!(undone.left.len(), 1);
     assert_eq!(undone.left[0].id, "p1");
     assert!(matches!(undone.left[0].why, Why::Refused(_)));
     assert_eq!(task(&db, "t").title, "Call");
+    assert!(!db.get_checklist_item("c").unwrap().unwrap().is_completed);
     assert_eq!(task(&db, "p1").project_id, None);
     assert!(db
         .outside_action(action)
@@ -543,6 +594,29 @@ fn an_action_is_undone_once_and_only_while_kept() {
         Err(MattersError::NotFound { .. })
     ));
     assert!(db.outside_action(action + 1).unwrap().is_none());
+}
+
+#[test]
+fn the_record_lists_actions_newest_first() {
+    let db = setting();
+    let first = act(&db, |w, rec| {
+        rec.touch(w, "t")?;
+        w.rename_task("t", "Call back")
+    });
+    let second = act(&db, |w, rec| {
+        rec.touch(w, "p1")?;
+        w.rename_task("p1", "Dig deep")
+    });
+    let listed: Vec<(i64, String)> = db
+        .outside_actions()
+        .unwrap()
+        .into_iter()
+        .map(|a| (a.id, a.items[0].title.clone()))
+        .collect();
+    assert_eq!(
+        listed,
+        [(second, "Dig deep".into()), (first, "Call back".into())]
+    );
 }
 
 #[test]
