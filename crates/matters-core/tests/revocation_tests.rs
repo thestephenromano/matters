@@ -651,6 +651,7 @@ fn a_competing_claim_past_a_frozen_lineage_is_not_kept() {
     let before_fork = kept(&t.a);
     // The second freezes B's lineage, and is kept as evidence.
     assert!(t.a.apply_control(&claims[1], None).is_err());
+    assert_eq!(t.a.forked_members().unwrap(), [device_id(&t.b_keys)]);
     assert_eq!(kept(&t.a), before_fork + 1);
     // A third adds no evidence: nothing more is kept.
     let _ = t.a.apply_control(&claims[2], None);
@@ -726,4 +727,159 @@ fn a_device_holding_past_the_closing_head_applies_nothing_more_of_it() {
         Received::Pending(Waiting::AfterClose)
     );
     assert!(!has(&t.c, 3));
+}
+
+/// Why `db` keeps `record` pending, if it does.
+fn pending_reason(db: &Database, record: &[u8]) -> Option<String> {
+    let document = db.sync_membership().unwrap().document;
+    let rid = *matters_sync::wire::parse(record, route().content(&document))
+        .unwrap()
+        .header
+        .record_id;
+    db.pending_records()
+        .unwrap()
+        .into_iter()
+        .find(|(r, _)| *r == rid)
+        .map(|(_, why)| why)
+}
+
+/// Two copies of B's database both write (#45, docs/SYNC_WRITER_LIFECYCLE.md
+/// "Restore and cloning"). A backup of B, restored, reads B's later claim
+/// and record and hands B's writer off at the head it holds, while B writes
+/// on past it. Every other device freezes B's lineage, whichever copy's
+/// record it met first, and neither copy's later records apply; B itself
+/// seals nothing more. A removes B: its closing frontier chooses the chain
+/// that counts, which then applies, and B's record past the handoff stays
+/// after-close. B can join again, as a new device.
+#[test]
+fn two_copies_of_a_device_writing_freeze_it_until_the_admin_removes_it() {
+    let t = three();
+    let (a_id, b_id, c_id) = (
+        device_id(&t.a_keys),
+        device_id(&t.b_keys),
+        device_id(&t.c_keys),
+    );
+    drop(t.b);
+    let restored = copy_of(t.dir.path(), "b.db", "b-backup.db");
+    let b = Database::open(t.dir.path().join("b.db")).unwrap();
+    b.resume_sync(&t.b_keys).unwrap();
+    b.add_task(&mut Task::new(id(1), "before the copies part", 0.0))
+        .unwrap();
+    let first = records(&b).pop().unwrap();
+    assert!(t.a.forked_members().unwrap().is_empty());
+    // The restored copy reads what B published, then writes.
+    restored.resume_sync(&t.b_keys).unwrap();
+    deliver_controls(&b, &restored, &b_id);
+    assert_eq!(restored.receive_record(&first).unwrap(), Received::Applied);
+    restored
+        .add_task(&mut Task::new(id(3), "from the restored copy", 2.0))
+        .unwrap();
+    let theirs = records(&restored).pop().unwrap();
+    let handoff = last_signed(&restored, |b| matches!(b, Body::WriterHandoff(_)));
+    let Body::WriterHandoff(h) = parse(&handoff).unwrap().message.body else {
+        unreachable!()
+    };
+    assert_eq!(h.closing, Some(record_hash(&first)));
+    // B, not knowing, writes on past that head.
+    b.add_task(&mut Task::new(id(2), "from B, past the handoff", 1.0))
+        .unwrap();
+    let past = records(&b).pop().unwrap();
+    assert_eq!(parse_previous(&past), Some(record_hash(&first)));
+    // A meets B's record past the handoff after the handoff.
+    deliver_controls(&b, &t.a, &a_id);
+    assert_eq!(t.a.receive_record(&first).unwrap(), Received::Applied);
+    deliver_controls(&restored, &t.a, &a_id);
+    for r in [&past, &theirs] {
+        assert_eq!(
+            t.a.receive_record(r).unwrap(),
+            Received::Pending(Waiting::Frozen)
+        );
+    }
+    // C applied it before it knew of the handoff: the restored copy's
+    // first record is then the evidence.
+    deliver_controls(&b, &t.c, &c_id);
+    for r in [&first, &past] {
+        assert_eq!(t.c.receive_record(r).unwrap(), Received::Applied);
+    }
+    deliver_controls(&restored, &t.c, &c_id);
+    assert_eq!(
+        t.c.receive_record(&theirs).unwrap(),
+        Received::Pending(Waiting::Frozen)
+    );
+    for db in [&t.a, &t.c] {
+        assert_eq!(db.frozen_lineages().unwrap()[0].0, b_id);
+        assert_eq!(db.forked_members().unwrap(), [b_id]);
+        assert!(!has(db, 3));
+    }
+    assert!(!has(&t.a, 2));
+    // B learns its writer was closed elsewhere: it seals nothing more.
+    deliver_controls(&restored, &b, &b_id);
+    assert!(matches!(
+        b.add_task(&mut Task::new(id(4), "never sealed", 3.0)),
+        Err(MattersError::Forked)
+    ));
+    assert!(!has(&b, 4));
+    // A removes B. Its frontier closes the restored copy's writer at what A
+    // holds of it: that chain applies, and B's record past the handoff
+    // stays after-close.
+    t.a.remove_member(&b_id).unwrap();
+    assert!(has(&t.a, 3));
+    assert!(!has(&t.a, 2));
+    assert_eq!(pending_reason(&t.a, &past).as_deref(), Some("after-close"));
+    deliver_controls(&t.a, &t.c, &c_id);
+    // C keeps what it applied before the fork was visible.
+    assert!(has(&t.c, 3));
+    assert!(has(&t.c, 2));
+    // The evidence stays; B is no member to show as forked.
+    assert_eq!(t.a.frozen_lineages().unwrap()[0].0, b_id);
+    assert!(t.a.forked_members().unwrap().is_empty());
+    // B joins again as a new device, and what it writes applies.
+    let again = Database::open(t.dir.path().join("b-again.db")).unwrap();
+    assert!(again.forked_members().unwrap().is_empty(), "not joined yet");
+    let again_keys = MemoryKeyStore::default();
+    join(&t.a, &again, &again_keys);
+    again
+        .add_task(&mut Task::new(id(5), "B again", 4.0))
+        .unwrap();
+    deliver_controls(&again, &t.a, &a_id);
+    let fresh = records(&again).pop().unwrap();
+    assert_eq!(t.a.receive_record(&fresh).unwrap(), Received::Applied);
+    assert!(has(&t.a, 5));
+}
+
+/// A restored copy that holds nothing of the other copy's writer closes it
+/// empty (#45). A device that applied a record of that writer holds the
+/// evidence that the close is wrong: the restored copy's first record
+/// freezes B's lineage instead of applying.
+#[test]
+fn a_copy_closing_the_other_copys_writer_empty_freezes_a_device_that_holds_some_of_it() {
+    let t = three();
+    let (a_id, b_id) = (device_id(&t.a_keys), device_id(&t.b_keys));
+    drop(t.b);
+    let restored = copy_of(t.dir.path(), "b.db", "b-backup.db");
+    let b = Database::open(t.dir.path().join("b.db")).unwrap();
+    b.resume_sync(&t.b_keys).unwrap();
+    b.add_task(&mut Task::new(id(1), "from B", 0.0)).unwrap();
+    let written = records(&b).pop().unwrap();
+    // The restored copy reads B's claim but none of its records.
+    restored.resume_sync(&t.b_keys).unwrap();
+    deliver_controls(&b, &restored, &b_id);
+    restored
+        .add_task(&mut Task::new(id(2), "from the restored copy", 1.0))
+        .unwrap();
+    let handoff = last_signed(&restored, |b| matches!(b, Body::WriterHandoff(_)));
+    let Body::WriterHandoff(h) = parse(&handoff).unwrap().message.body else {
+        unreachable!()
+    };
+    assert_eq!(h.closing, None, "it holds nothing of B's writer");
+    let theirs = records(&restored).pop().unwrap();
+    deliver_controls(&b, &t.a, &a_id);
+    assert_eq!(t.a.receive_record(&written).unwrap(), Received::Applied);
+    deliver_controls(&restored, &t.a, &a_id);
+    assert_eq!(
+        t.a.receive_record(&theirs).unwrap(),
+        Received::Pending(Waiting::Frozen)
+    );
+    assert_eq!(t.a.forked_members().unwrap(), [b_id]);
+    assert!(!has(&t.a, 2));
 }

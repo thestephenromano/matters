@@ -5,10 +5,10 @@ import matters
 // Sync (#42) as a person uses it, with the keyboard: the ways in for a device
 // that does not sync, a damaged invitation, starting a collection with no
 // relay to reach, the recovery kit shown once, and stopping with changes not
-// yet on the relay. Then adding a device with no relay to reach, and
-// reloading a database opened elsewhere (#45). The sync session keeps its
-// keys in memory (tests/ui.rs) and is shared with the other tests, so each
-// ends where it began: not syncing.
+// yet on the relay. Then adding a device with no relay to reach, a forked
+// device's row, and reloading a database opened elsewhere (#45). The sync
+// session keeps its keys in memory (tests/ui.rs) and is shared with the
+// other tests, so each ends where it began: not syncing.
 Item {
     width: 960
     height: 680
@@ -166,6 +166,48 @@ Item {
             compare(controller.syncLeave(true), 0);
             compare(controller.syncPhase, "off");
             close(d);
+        }
+
+        // Two copies of a device wrote, so its history forked (#45): its
+        // row in the dialog says so in plain words, and the others' rows do
+        // not. The view is set as a refresh sets it (bridge.rs).
+        function test_a_forked_device_says_so_on_its_row() {
+            compare(controller.syncPhase, "off");
+            const devices = JSON.stringify([
+                {id: "aa", short: "aaaaaaaa", thisDevice: true, admin: true, forked: false},
+                {id: "bb", short: "bbbbbbbb", thisDevice: false, admin: false, forked: true}]);
+            // Any notice from the live session (off, with no devices) sets
+            // the view again from it (bridge.rs, `sync_changed`), so the
+            // view this test sets is set again whenever a notice undid it.
+            const fake = () => {
+                if (controller.syncPhase !== "on" || controller.syncDevicesJson !== devices) {
+                    controller.syncPhase = "on";
+                    controller.syncDevicesJson = devices;
+                }
+            };
+            fake();
+            const d = open();
+            // Each device's row is a delegate of the devices repeater: found
+            // through it, not by searching the dialog.
+            const rows = findChild(d, "syncDevices");
+            const label = (i, short) => rows !== null && rows.count > i ? findChild(rows.itemAt(i), "syncForked-" + short) : null;
+            const shown = () => label(1, "bbbbbbbb") !== null && label(1, "bbbbbbbb").visible;
+            for (let i = 0; i < 50 && !shown(); ++i) {
+                fake();
+                wait(100);
+            }
+            fake();
+            verify(shown(), "the forked device's row says so; phase: " + controller.syncPhase
+                   + ", rows: " + (rows === null ? "no repeater" : rows.count) + ", label found: "
+                   + (label(1, "bbbbbbbb") !== null) + ", dialog open: " + d.opened);
+            const row = name => name === "syncForked-bbbbbbbb" ? label(1, "bbbbbbbb") : label(0, "aaaaaaaa");
+            const text = row("syncForked-bbbbbbbb").text;
+            verify(text.indexOf("two copies of it wrote") >= 0, text);
+            verify(text.indexOf("Remove it") >= 0, text);
+            verify(!row("syncForked-aaaaaaaa").visible, "the others' rows say nothing");
+            close(d);
+            controller.syncDevicesJson = "[]";
+            controller.syncPhase = "off";
         }
 
         // Another open of the database (matters-syncd, or another Matters)

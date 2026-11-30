@@ -4578,15 +4578,29 @@ Item {
                 font.bold: true
             }
             Repeater {
+                objectName: "syncDevices"
                 model: controller.syncPhase === "on" ? JSON.parse(controller.syncDevicesJson) : []
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    Label {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        text: modelData.thisDevice
-                              ? (modelData.admin ? qsTr("%1 (this device, admin)") : qsTr("%1 (this device)")).arg(modelData.short)
-                              : (modelData.admin ? qsTr("%1 (admin)") : "%1").arg(modelData.short)
+                        spacing: 2
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.thisDevice
+                                  ? (modelData.admin ? qsTr("%1 (this device, admin)") : qsTr("%1 (this device)")).arg(modelData.short)
+                                  : (modelData.admin ? qsTr("%1 (admin)") : "%1").arg(modelData.short)
+                        }
+                        // Two copies of the device wrote (#45): its edits
+                        // since apply nowhere until the admin removes it.
+                        Label {
+                            objectName: "syncForked-" + modelData.short
+                            visible: modelData.forked === true
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: qsTr("This device's history forked: two copies of it wrote. Remove it to choose what counts.")
+                        }
                     }
                     Button {
                         objectName: "syncRemove-" + modelData.short

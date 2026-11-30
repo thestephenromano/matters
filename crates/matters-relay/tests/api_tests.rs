@@ -872,7 +872,6 @@ async fn the_roots_session_reads_the_authority_log_and_publishes_only_a_recovery
                     device: c.admin.id(),
                     incarnation: fresh(),
                     actor: 1,
-                    previous: None,
                 },
             ),
         },

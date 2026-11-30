@@ -133,7 +133,7 @@ impl Database {
         &self,
         change: impl FnOnce(&Joined) -> Result<(Vec<Member>, Option<Hash>)>,
     ) -> Result<()> {
-        self.with_sealing(|conn, _, sync| {
+        self.with_sealing(|conn, engine, sync| {
             let joined = sync.membership.as_ref().ok_or_else(not_resumed)?;
             joined.require_admin()?;
             let (mut roster, newcomer) = change(joined)?;
@@ -219,6 +219,13 @@ impl Database {
             let mut joined = sync.membership.take().ok_or_else(not_resumed)?;
             joined.authority = next;
             sync.settle(conn, joined)?;
+            // Records may have waited for this transition: a removed
+            // device's records its frontier recovers, among them a frozen
+            // lineage's chosen chain, apply here at once, as on every
+            // device the transition reaches.
+            if let Some(joined) = sync.membership.as_ref() {
+                super::receive::drain(conn, engine, joined)?;
+            }
             Ok(())
         })
     }
@@ -346,6 +353,17 @@ fn held_head(conn: &Connection, held: &[SignedRecord], incarnation: &Id) -> Resu
         }
     }
     Ok(head)
+}
+
+/// The head of `incarnation`'s chain this device holds, as a closing
+/// frontier would close it at: what it applied, or a checkpoint covered,
+/// followed through the signed records it keeps waiting.
+pub(super) fn held_chain_head(
+    conn: &Connection,
+    authority: &Authority,
+    incarnation: &Id,
+) -> Result<Option<Hash>> {
+    held_head(conn, &held_records(conn, authority, &[])?, incarnation)
 }
 
 fn not_resumed() -> MattersError {

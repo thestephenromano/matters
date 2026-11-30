@@ -939,6 +939,30 @@ fn covered_records_met_again_in_chain_order_keep_their_positions() {
     assert_eq!(positions, expected);
 }
 
+/// A writer its own device handed off, known here only by a checkpoint:
+/// its covered records met again lie inside the closed prefix, so they are
+/// recognised, not taken for records past the handoff (#45), and nothing
+/// freezes.
+#[test]
+fn covered_records_of_a_handed_off_writer_met_again_freeze_nothing() {
+    let Pair { dir, a, a_keys, b } = pair();
+    drop(b);
+    let from_a = records(&a);
+    acknowledge_all(&a);
+    // A reopens: its new writer hands the old one off at its head.
+    drop(a);
+    let a = Database::open(dir.path().join("a.db")).unwrap();
+    a.resume_sync(&a_keys).unwrap();
+    a.claim_writer_now().unwrap();
+    a.create_checkpoint(cursor(2)).unwrap().unwrap();
+    let (c, _) = join(&a, &dir.path().join("c.db"));
+    assert!(c.start_from_checkpoint(&parts(&a), GENERATION).unwrap());
+    let _ = c.receive_record(&from_a[0]).unwrap();
+    let _ = c.receive_record(&from_a[1]).unwrap();
+    assert!(c.pending_records().unwrap().is_empty(), "both recognised");
+    assert!(c.frozen_lineages().unwrap().is_empty());
+}
+
 /// Inside the chain a device started from, a record it met again is known
 /// by its hash: a checkpoint listing another head at its position is a
 /// fork, and one listing it is judged on.

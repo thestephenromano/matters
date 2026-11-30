@@ -101,7 +101,8 @@ pub struct Closing {
     pub head: Option<Hash>,
 }
 
-/// A writer root, or a legacy replacement with no signed closing boundary.
+/// A device's first writer for a document: a lineage root. Its sixth field
+/// is always null; a writer that replaces another is a [`WriterHandoff`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WriterStart {
     pub manifest: Hash,
@@ -109,7 +110,6 @@ pub struct WriterStart {
     pub device: Hash,
     pub incarnation: Id,
     pub actor: u64,
-    pub previous: Option<Id>,
 }
 
 /// A writer successor with the exact closed content prefix of its
@@ -187,7 +187,7 @@ impl Body {
                 device: w.device,
                 incarnation: w.incarnation,
                 actor: w.actor,
-                previous: w.previous.map(|p| (p, Boundary::Unbounded)),
+                previous: None,
             }),
             Self::WriterHandoff(w) => Some(WriterClaim {
                 manifest: w.manifest,
@@ -195,21 +195,11 @@ impl Body {
                 device: w.device,
                 incarnation: w.incarnation,
                 actor: w.actor,
-                previous: Some((w.previous, Boundary::Closed(w.closing))),
+                previous: Some((w.previous, w.closing)),
             }),
             _ => None,
         }
     }
-}
-
-/// How a writer's predecessor was retired.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Boundary {
-    /// Legacy `writer_start` replacement: the predecessor is retired but no
-    /// retained content prefix was signed.
-    Unbounded,
-    /// `writer_handoff`: the exact signed closing head; null is empty.
-    Closed(Option<Hash>),
 }
 
 /// One signed writer lineage step, as distinct from the bytes signing it.
@@ -220,7 +210,9 @@ pub struct WriterClaim {
     pub device: Hash,
     pub incarnation: Id,
     pub actor: u64,
-    pub previous: Option<(Id, Boundary)>,
+    /// The predecessor a handoff retires, with its exact signed closing
+    /// head (null closes an empty chain). None for a root.
+    pub previous: Option<(Id, Option<Hash>)>,
 }
 
 /// A control message before signing, or as parsed (not yet authorized).
@@ -310,8 +302,8 @@ pub fn signing_bytes(message: &Message) -> Result<Vec<u8>> {
                 .bytes(&w.document)?
                 .bytes(&w.device)?
                 .bytes(&w.incarnation)?
-                .u64(w.actor)?;
-            write_optional(&mut e, &w.previous)?;
+                .u64(w.actor)?
+                .null()?;
         }
         Body::WriterHandoff(w) => {
             e.array(7)?
@@ -515,16 +507,19 @@ impl<'a> Reader<'a> {
         Ok(entries)
     }
 
+    /// A root only: the sixth field must be null. A replacement names its
+    /// predecessor's closing head, so it is a `writer_handoff`.
     fn writer_start(&mut self) -> Result<WriterStart> {
         self.array(6)?;
-        Ok(WriterStart {
+        let start = WriterStart {
             manifest: self.fixed()?,
             document: self.fixed()?,
             device: self.fixed()?,
             incarnation: self.fixed()?,
             actor: self.0.u64()?,
-            previous: self.optional()?,
-        })
+        };
+        self.0.null()?;
+        Ok(start)
     }
 
     fn writer_handoff(&mut self) -> Result<WriterHandoff> {

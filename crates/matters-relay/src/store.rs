@@ -338,6 +338,28 @@ pub(crate) fn sequence(value: i64) -> u64 {
     value.max(0) as u64
 }
 
+/// Why the schema could not be brought up to date. A database whose
+/// applied migrations are not this build's, made from another pre-release
+/// baseline, by the numbered migrations of earlier pre-releases, or by a
+/// newer relay, is refused in plain words. The migrator checks that before
+/// it applies anything, so nothing in the database was changed.
+fn schema_error(error: sqlx::migrate::MigrateError) -> sqlx::Error {
+    use sqlx::migrate::MigrateError;
+    match error {
+        MigrateError::VersionMissing(_) | MigrateError::VersionMismatch(_) => {
+            sqlx::Error::Configuration(
+                format!(
+                    "{error}: this database's schema was made by another relay build \
+                     (another pre-release, or a newer one). Nothing in it was changed. \
+                     Start this relay on a new database, or run the build that made it"
+                )
+                .into(),
+            )
+        }
+        error => error.into(),
+    }
+}
+
 impl Relay {
     /// Connect to `url` and bring the schema up to date.
     pub async fn connect(url: &str) -> Result<Self> {
@@ -356,7 +378,7 @@ impl Relay {
         MIGRATOR
             .run(&pool)
             .await
-            .map_err(|e| RelayError::Unavailable(e.into()))?;
+            .map_err(|e| RelayError::Unavailable(schema_error(e)))?;
         Ok(Self {
             pool,
             authorities: Arc::default(),

@@ -39,7 +39,6 @@ mod tests {
                 device: a.id(),
                 incarnation: [7; 32],
                 actor: 8,
-                previous: None,
             }),
         };
         let mut bytes = authority::sign(&message, a.signing_key(), [9; 32]).unwrap();

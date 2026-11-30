@@ -327,6 +327,12 @@ fn set_standing(tx: &Transaction<'_>, standing: SyncStanding) -> Result<()> {
 /// with the exact closing head of its record chain, or the device's first
 /// start. Only claimed incarnations are admitted, so the predecessor is the
 /// last one claimed, never an open that sealed nothing.
+///
+/// Another copy of this database may have claimed that incarnation (a
+/// restored backup, or a clone, that has since read the other copy's
+/// claim): its chain is not here, so the handoff closes it at the head this
+/// copy holds of it, as a closing frontier does, or at null if it holds
+/// none. Every replacement names a closing head (docs/SYNC_WRITER_LIFECYCLE.md).
 fn claim_writer(
     conn: &Connection,
     joined: &Joined,
@@ -348,40 +354,33 @@ fn claim_writer(
             device: me,
             incarnation,
             actor,
-            previous: None,
         }),
         Some(previous) => {
-            let head: Option<Option<Vec<u8>>> = conn
+            let own: Option<Option<Vec<u8>>> = conn
                 .query_row(
                     "SELECT head FROM sync_writers WHERE incarnation = ?1",
                     params![previous.as_slice()],
                     |r| r.get(0),
                 )
                 .optional()?;
-            match head {
+            let closing = match own {
                 // Its chain is here: close it exactly.
-                Some(head) => Body::WriterHandoff(WriterHandoff {
-                    manifest,
-                    document: HOME_DOCUMENT,
-                    device: me,
-                    incarnation,
-                    actor,
-                    previous,
-                    closing: head
-                        .map(|h| h.try_into())
-                        .transpose()
-                        .map_err(|_| MattersError::Validation("stored chain head".into()))?,
-                }),
-                // Another copy's writer: retire it without a known prefix.
-                None => Body::WriterStart(WriterStart {
-                    manifest,
-                    document: HOME_DOCUMENT,
-                    device: me,
-                    incarnation,
-                    actor,
-                    previous: Some(previous),
-                }),
-            }
+                Some(head) => head
+                    .map(|h| h.try_into())
+                    .transpose()
+                    .map_err(|_| MattersError::Validation("stored chain head".into()))?,
+                // Another copy's writer: close it at what this copy holds.
+                None => super::enrollment::held_chain_head(conn, authority, &previous)?,
+            };
+            Body::WriterHandoff(WriterHandoff {
+                manifest,
+                document: HOME_DOCUMENT,
+                device: me,
+                incarnation,
+                actor,
+                previous,
+                closing,
+            })
         }
     };
     let message = Message {
@@ -875,6 +874,34 @@ impl Database {
                     .map(|m| m.into_iter().map(|m| m.id).collect())
                     .unwrap_or_default(),
             })
+        })
+    }
+}
+
+impl Database {
+    /// The current members whose writer lineage is frozen on fork evidence
+    /// (#45): two signed definitions of one writer the authority holds, or
+    /// a record this device holds that contradicts the device's own chain
+    /// or handoff, such as two copies of its database both writing. Their
+    /// records apply nowhere until the admin removes the device, whose
+    /// closing frontier then chooses what counts.
+    pub fn forked_members(&self) -> Result<Vec<authority::Hash>> {
+        let frozen_here: Vec<authority::Hash> = self
+            .frozen_lineages()?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        self.with_sealing(|_, _, sync| {
+            let Some(joined) = sync.membership.as_ref() else {
+                return Ok(Vec::new());
+            };
+            let a = &joined.authority;
+            Ok(a.members()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|m| m.id)
+                .filter(|id| frozen_here.contains(id) || a.lineage_frozen(HOME_DOCUMENT, id))
+                .collect())
         })
     }
 }

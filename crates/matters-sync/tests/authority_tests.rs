@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use matters_sync::authority::{
     device_id, encode, envelope_aad, envelope_info, genesis, key_commitment, parse, recovery_seeds,
-    request_enrollment, root_id, sign, signing_bytes, Authority, Body, Boundary, Closing,
-    DeviceKeys, EpochKey, Error, Genesis, Hash, Id, Invitation, InvitationSecret, KemPublicKey,
-    Member, Membership, Message, RecoveryKeys, RecoverySecret, Result, Route, WriterHandoff,
-    WriterStart, CODE_LENGTH, KEM_PUBLIC_KEY_BYTES, MAX_CONTROL_BYTES, MAX_FRONTIER, POLICY,
+    request_enrollment, root_id, sign, signing_bytes, Authority, Body, Closing, DeviceKeys,
+    EpochKey, Error, Genesis, Hash, Id, Invitation, InvitationSecret, KemPublicKey, Member,
+    Membership, Message, RecoveryKeys, RecoverySecret, Result, Route, WriterHandoff, WriterStart,
+    CODE_LENGTH, KEM_PUBLIC_KEY_BYTES, MAX_CONTROL_BYTES, MAX_FRONTIER, POLICY,
 };
 use matters_sync::generate_signing_key;
 use matters_sync::record::{
@@ -139,6 +139,7 @@ fn membership(message: &mut Message) -> &mut Membership {
     }
 }
 
+/// A root claim, or with `previous` a handoff from it that closes it empty.
 fn writer(
     state: &Authority,
     device: &DeviceKeys,
@@ -146,17 +147,28 @@ fn writer(
     actor: u64,
     previous: Option<Id>,
 ) -> Message {
-    Message {
-        route: route(),
-        signer: device.id(),
-        body: Body::WriterStart(WriterStart {
+    let body = match previous {
+        None => Body::WriterStart(WriterStart {
+            manifest: state.manifest(),
+            document: DOC,
+            device: device.id(),
+            incarnation,
+            actor,
+        }),
+        Some(previous) => Body::WriterHandoff(WriterHandoff {
             manifest: state.manifest(),
             document: DOC,
             device: device.id(),
             incarnation,
             actor,
             previous,
+            closing: None,
         }),
+    };
+    Message {
+        route: route(),
+        signer: device.id(),
+        body,
     }
 }
 
@@ -1087,42 +1099,37 @@ fn replacement_retires_old_writer_and_replay_does_not_reactivate_it() {
 }
 
 #[test]
-fn writer_history_reports_legacy_replacement_as_unbounded_not_as_a_root() {
+fn writer_history_reports_each_handoff_closing_head() {
     let mut s = setup();
     let (old, next, third) = ([21; 32], [22; 32], [23; 32]);
     let root = signed(
         &writer(&s.authority, &s.a, old, 71, None),
         s.a.signing_key(),
     );
-    let legacy = signed(
-        &writer(&s.authority, &s.a, next, 72, Some(old)),
-        s.a.signing_key(),
-    );
-    let handoff = Message {
+    let handoff = |incarnation, actor, previous, closing| Message {
         route: route(),
         signer: s.a.id(),
         body: Body::WriterHandoff(WriterHandoff {
             manifest: s.authority.manifest(),
             document: DOC,
             device: s.a.id(),
-            incarnation: third,
-            actor: 73,
-            previous: next,
-            closing: None,
+            incarnation,
+            actor,
+            previous,
+            closing,
         }),
     };
-    for bytes in [root, legacy, signed(&handoff, s.a.signing_key())] {
+    let first = signed(&handoff(next, 72, old, Some([5; 48])), s.a.signing_key());
+    let second = signed(&handoff(third, 73, next, None), s.a.signing_key());
+    for bytes in [root, first, second] {
         assert_eq!(s.authority.admit_writer(&bytes, DOC), Ok(true));
     }
     let history = |i| s.authority.writer_history(DOC, i).unwrap();
     assert_eq!(history(old).predecessor, None);
-    assert_eq!(history(old).closed, Some(Boundary::Unbounded));
-    assert_eq!(history(next).predecessor, Some((old, Boundary::Unbounded)));
-    assert_eq!(history(next).closed, Some(Boundary::Closed(None)));
-    assert_eq!(
-        history(third).predecessor,
-        Some((next, Boundary::Closed(None)))
-    );
+    assert_eq!(history(old).closed, Some(Some([5; 48])));
+    assert_eq!(history(next).predecessor, Some((old, Some([5; 48]))));
+    assert_eq!(history(next).closed, Some(None));
+    assert_eq!(history(third).predecessor, Some((next, None)));
     assert_eq!(history(third).closed, None);
     assert!(!history(third).frozen);
     assert_eq!(s.authority.writer_histories(DOC).len(), 3);
@@ -1130,6 +1137,34 @@ fn writer_history_reports_legacy_replacement_as_unbounded_not_as_a_root() {
         s.authority.writer_history(DOC, [9; 32]),
         Err(Error::MissingWriter)
     );
+}
+
+/// A `writer_start` is a root: its sixth field is null. One that names a
+/// predecessor would retire it without a closing head, so it is refused as
+/// it parses, before any signature or state is consulted (a replacement is
+/// a `writer_handoff`).
+#[test]
+fn a_writer_start_naming_a_predecessor_is_refused() {
+    let mut s = setup();
+    let root = writer(&s.authority, &s.a, [21; 32], 71, None);
+    let mut body = signing_bytes(&root).unwrap();
+    assert_eq!(
+        body.pop(),
+        Some(0xf6),
+        "a root ends with its null predecessor"
+    );
+    body.extend([0x58, 0x20]);
+    body.extend([22; 32]);
+    let mut bytes = vec![0x82];
+    bytes.extend(body);
+    bytes.extend([0x59, 0x0c, 0xed]);
+    bytes.extend([0; 3309]);
+    assert_eq!(parse(&bytes).map(|_| ()), Err(Error::Format));
+    assert_eq!(s.authority.admit_writer(&bytes, DOC), Err(Error::Format));
+    // The root itself, with its null, still parses and is admitted.
+    let root = signed(&root, s.a.signing_key());
+    assert!(parse(&root).is_ok());
+    assert_eq!(s.authority.admit_writer(&root, DOC), Ok(true));
 }
 
 #[test]
@@ -2403,10 +2438,7 @@ fn a_removal_admits_the_removed_devices_records_only_within_its_signed_frontier(
     let empty_removal = removing_b(&s, vec![]);
     s.authority.apply_membership(&removal).unwrap();
     let history = s.authority.writer_history(DOC, inc).unwrap();
-    assert_eq!(
-        history.closed,
-        Some(Boundary::Closed(Some(record_hash(&first))))
-    );
+    assert_eq!(history.closed, Some(Some(record_hash(&first))));
     // Within the prefix: still authenticates, for a receiver that has not
     // received it yet. Beyond it the receiver stops at the closing head.
     let read = s.authority.authenticate_at(&first, &key0, &DOC).unwrap();
@@ -2435,12 +2467,9 @@ fn a_removal_admits_the_removed_devices_records_only_within_its_signed_frontier(
     c.apply_membership(&removal).unwrap();
     assert_eq!(
         c.writer_history(DOC, inc).unwrap().closed,
-        Some(Boundary::Closed(Some(record_hash(&first))))
+        Some(Some(record_hash(&first)))
     );
-    assert_eq!(
-        c.writer_history(DOC, later).unwrap().closed,
-        Some(Boundary::Closed(None))
-    );
+    assert_eq!(c.writer_history(DOC, later).unwrap().closed, Some(None));
     let after = {
         let (author, manifest) = (s.b.id(), before.manifest());
         let h = header(&before, &author, &later, &[33; 32], &manifest);
@@ -2458,10 +2487,7 @@ fn a_removal_admits_the_removed_devices_records_only_within_its_signed_frontier(
         d.authenticate_at(&first, &key0, &DOC).map(|_| ()),
         Err(Error::Revoked)
     );
-    assert_eq!(
-        d.writer_history(DOC, inc).unwrap().closed,
-        Some(Boundary::Closed(None))
-    );
+    assert_eq!(d.writer_history(DOC, inc).unwrap().closed, Some(None));
 }
 
 #[test]
@@ -2498,7 +2524,7 @@ fn a_handed_off_writer_of_a_removed_device_keeps_its_prefix_when_the_lineage_is_
         .unwrap();
     assert_eq!(
         s.authority.writer_history(DOC, one).unwrap().closed,
-        Some(Boundary::Closed(Some(record_hash(&first))))
+        Some(Some(record_hash(&first)))
     );
     let key = wrap(&s.authority, &s.a, s.a.id(), &epoch_key(1)).unwrap();
     let _ = s.authority.unwrap_key(&key, &s.a).unwrap();
@@ -2569,7 +2595,6 @@ fn a_recovery_closes_the_superseded_generations_writers_at_what_the_recoverer_ho
             device: r.admin.id(),
             incarnation: inc,
             actor: 5,
-            previous: None,
         }),
     };
     r.authority
@@ -2617,16 +2642,22 @@ fn a_recovery_closes_the_superseded_generations_writers_at_what_the_recoverer_ho
     );
     assert_eq!(
         r.authority.writer_history(DOC, inc).unwrap().closed,
-        Some(Boundary::Closed(Some(record_hash(&held))))
+        Some(Some(record_hash(&held)))
     );
     // The old device's record past the frontier waits at the closing head
     // on every receiver; a new claim of it is refused.
     let _ = stolen;
     let mut again = claim.clone();
-    if let Body::WriterStart(w) = &mut again.body {
-        w.incarnation = [54; 32];
-        w.actor = 6;
-        w.previous = Some(inc);
+    if let Body::WriterStart(w) = &again.body {
+        again.body = Body::WriterHandoff(WriterHandoff {
+            manifest: w.manifest,
+            document: w.document,
+            device: w.device,
+            incarnation: [54; 32],
+            actor: 6,
+            previous: inc,
+            closing: None,
+        });
     }
     assert!(matches!(
         r.authority

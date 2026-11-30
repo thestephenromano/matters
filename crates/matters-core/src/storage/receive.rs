@@ -56,7 +56,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use matters_sync::authority::{self, Boundary, EpochKey, Hash, Member, WriterHistory};
+use matters_sync::authority::{self, EpochKey, Hash, Member, WriterHistory};
 use matters_sync::checkpoint::{Cursor, Sealed};
 use matters_sync::record::{self as sealed_record, record_hash};
 use matters_sync::wire;
@@ -421,12 +421,10 @@ fn locally_frozen(conn: &Connection, author: &Hash) -> Result<bool> {
 /// signed before one) set it. A member's own handoff decides nothing
 /// about its fork.
 fn recovered(joined: &Joined, history: Option<&WriterHistory>, author: &Hash) -> Option<Hash> {
-    let Some(Boundary::Closed(Some(closing))) = history?.closed else {
+    let Some(Some(closing)) = history?.closed else {
         return None;
     };
-    let member = roster_at(joined, &joined.authority.manifest())
-        .is_some_and(|(_, roster)| roster.iter().any(|m| m.id == *author));
-    (!member).then_some(closing)
+    (!member_now(joined, author)).then_some(closing)
 }
 
 /// Where a record of a recovered writer stands against its closed prefix.
@@ -548,31 +546,76 @@ fn link(
 /// this device does not hold it (`incarnation || head`). Writers closed
 /// empty are passed over. The earlier ones were waited for when that
 /// head's own chain began, so the nearest is enough.
+///
+/// For a current member's lineage, the closes are its own handoffs: if
+/// this device applied an earlier writer past the head its handoff closed
+/// it at (anything of one closed empty), two copies of the device wrote,
+/// and the record is evidence of that fork.
 fn handoff_gate(
     tx: &Connection,
     joined: &Joined,
     history: Option<&WriterHistory>,
-) -> Result<Option<Vec<u8>>> {
+    member: bool,
+) -> Result<Option<Attempt>> {
     let mut earlier = history.and_then(|h| h.predecessor).map(|(id, _)| id);
     while let Some(incarnation) = earlier {
         let Ok(h) = joined.authority.writer_history(HOME_DOCUMENT, incarnation) else {
             break;
         };
-        match h.closed {
-            Some(Boundary::Closed(Some(head))) => {
-                if holds_record(tx, &incarnation, &head)? {
-                    break;
-                }
-                let mut awaits = incarnation.to_vec();
-                awaits.extend(head);
-                return Ok(Some(awaits));
+        // An earlier writer is closed: its successor's handoff names it.
+        let closing = h.closed.flatten();
+        if member {
+            let applied = head(tx, &incarnation)?;
+            let past = match closing {
+                None => applied.is_some(),
+                Some(c) => applied != Some(c) && holds_record(tx, &incarnation, &c)?,
+            };
+            if past {
+                return Ok(Some(past_handoff(closing)));
             }
-            Some(Boundary::Closed(None)) => earlier = h.predecessor.map(|(id, _)| id),
-            // A legacy replacement signed no closing head to wait for.
-            _ => break,
         }
+        if let Some(closing) = closing {
+            if holds_record(tx, &incarnation, &closing)? {
+                break;
+            }
+            let mut awaits = incarnation.to_vec();
+            awaits.extend(closing);
+            return Ok(Some(wait(Waiting::Handoff, Some(awaits), true)));
+        }
+        earlier = h.predecessor.map(|(id, _)| id);
     }
     Ok(None)
+}
+
+/// A current member's record that contradicts its own signed handoff: a
+/// record of the closed writer outside the prefix the handoff closed, here
+/// or before its successor's first record. One device signed both, so two
+/// copies of its database wrote: its lineage freezes, with the closing head
+/// as the place contested.
+fn past_handoff(closing: Option<Hash>) -> Attempt {
+    Attempt::Fork {
+        reason: "a record past its writer's signed handoff",
+        held: closing,
+    }
+}
+
+/// Whether this device knows `incarnation`'s chain from a checkpoint's
+/// covered head rather than record by record.
+fn checkpointed(conn: &Connection, incarnation: &[u8; 32]) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM sync_receive_base WHERE incarnation = ?1",
+            params![incarnation.as_slice()],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// Whether `author` is in the current roster.
+fn member_now(joined: &Joined, author: &Hash) -> bool {
+    roster_at(joined, &joined.authority.manifest())
+        .is_some_and(|(_, roster)| roster.iter().any(|m| m.id == *author))
 }
 
 /// The roster of an accepted manifest: the one place receiving reads it,
@@ -779,24 +822,34 @@ fn attempt_facts(cx: &mut Page, bytes: &[u8], f: &Facts, kept: bool) -> Result<A
         }
     }
     let head = head(tx, &f.incarnation)?;
+    let member = member_now(joined, &f.author);
     // A retired writer's records end at its signed closing head, by a
     // handoff or an admin's closing frontier: nothing new of it applies
     // once this device holds that head, or holds anything when the chain
-    // closed empty. A removed device may have signed on before it learnt
-    // of its removal, so that is no fork: the record is kept, never applied.
-    if let Some(Boundary::Closed(closing)) = history.as_ref().and_then(|h| h.closed) {
+    // closed empty. A removed device's writer is closed by a frontier, and
+    // the device may have signed on before it learnt of its removal, so
+    // that is no fork: the record is kept, never applied. A current
+    // member's writer is closed by the device's own handoff, so a record
+    // past it means two copies of the device wrote: a fork. Past a chain
+    // this device knows only by a checkpoint, only a record that follows
+    // the closing head itself is known to be past it: an earlier record
+    // met again lies inside the prefix.
+    if let Some(closing) = history.as_ref().and_then(|h| h.closed) {
         let past = match closing {
             None => true,
             Some(c) => head == Some(c) || holds_record(tx, &f.incarnation, &c)?,
         };
+        if past && member && (f.previous == closing || !checkpointed(tx, &f.incarnation)?) {
+            return Ok(past_handoff(closing));
+        }
         if past {
             return Ok(wait(Waiting::AfterClose, None, true));
         }
     }
     // A replacement writer's content follows its lineage's earlier chains.
     if f.previous.is_none() {
-        if let Some(awaits) = handoff_gate(tx, joined, history.as_ref())? {
-            return Ok(wait(Waiting::Handoff, Some(awaits), true));
+        if let Some(attempt) = handoff_gate(tx, joined, history.as_ref(), member)? {
+            return Ok(attempt);
         }
     }
     if f.previous != head {

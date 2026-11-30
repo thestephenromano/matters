@@ -140,7 +140,7 @@ Export is operator-only. Run `matters-relay export` in the relay's container, or
 
 ## Upgrades
 
-- **Schema.** The relay's schema migrations run forward at start. An older relay refuses a database a newer one migrated (`an_older_relay_refuses_a_database_a_newer_one_migrated`), so it never serves tables it does not know.
+- **Schema.** Before the first release the relay's schema is one baseline (`crates/matters-relay/migrations/0001_relay.sql`), made in a new database at start. A database made by an earlier pre-release, from another baseline or by the numbered migrations that preceded it, is refused at start with nothing in it changed; start the relay on a new database (`a_database_from_an_earlier_pre_release_schema_is_refused_unchanged`). From the first release, numbered migrations after the baseline run forward at start. An older relay refuses a database a newer one migrated (`an_older_relay_refuses_a_database_a_newer_one_migrated`), so it never serves tables it does not know.
 - **Before upgrading.** Take a backup.
 - **Rolling back.** Restore that backup with a new generation, as above, so clients re-upload whatever arrived after it.
 - **Clients and the API.** The API is versioned (`/v0/`). Clients refuse unknown versions and suites, and a relay answers an unknown version with `unsupported-version`.
