@@ -55,8 +55,12 @@ modules:
       - sh rust-dist/rust-std/install.sh --prefix=/run/build/matters/rust --disable-ldconfig
       - cargo --version
       - ld.lld --version
-      - cargo build --release --locked --offline -p matters-ui
+      - cargo build --release --locked --offline -p matters-ui -p matters-cli
       - install -Dm755 target/release/matters-ui /app/bin/matters-ui
+      # The `matters` command (#205): `flatpak run --command=matters
+      # io.github.thestephenromano.Matters mcp` is the MCP server. It calls
+      # the app over D-Bus on its own name, which the sandbox may talk to.
+      - install -Dm755 target/release/matters /app/bin/matters
       - install -Dm644 packaging/linux/${FLATPAK_ID}.desktop /app/share/applications/${FLATPAK_ID}.desktop
       # D-Bus activation (#203): a call while Matters is closed starts it
       # with no window. Flatpak points Exec at the sandboxed app on export.

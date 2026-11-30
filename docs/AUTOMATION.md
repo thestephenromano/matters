@@ -1,6 +1,6 @@
 # The automation interface
 
-Everything outside the app reaches Matters through one versioned D-Bus interface on the session bus. That includes the command line, `matters://` links, global capture and the MCP server (#197). The design and how it was chosen are recorded on [#203](https://github.com/thestephenromano/matters/issues/203). The code is the `matters-automation` crate, which either front end serves over its own database.
+Everything outside the app reaches Matters through one versioned D-Bus interface on the session bus. That includes the command line, `matters://` links, global capture and the MCP server (#197). The design and how it was chosen are recorded on [#203](https://github.com/thestephenromano/matters/issues/203). The code is the `matters-automation` crate, which either front end serves over its own database. The MCP server, `matters mcp`, is described in [MCP.md](MCP.md).
 
 This document describes what is built so far: names, client tokens, the read methods, and how the Qt app serves them. Writes and batches follow, as the order of work on #203 sets out.
 
