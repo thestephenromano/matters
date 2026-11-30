@@ -209,6 +209,32 @@ CREATE TABLE automation_clients (
     created_at INTEGER NOT NULL
 );
 
+-- Outside actions (#204, `crate::history`): each batch an automation client
+-- applied, with the client's ID and name as they were, when it was made and
+-- whether it was undone. Kept for 14 days or the newest 100 actions,
+-- whichever is fewer; on this device only, never synced.
+CREATE TABLE outside_actions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id TEXT NOT NULL,
+    client_name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    undone_at INTEGER
+);
+CREATE INDEX idx_outside_actions_created ON outside_actions(created_at);
+
+-- Each item an outside action changed, in the order it was first touched:
+-- as JSON images of it before (NULL: the action created it) and after.
+CREATE TABLE outside_action_items (
+    action_id INTEGER NOT NULL REFERENCES outside_actions(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    item_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    before TEXT,
+    after TEXT,
+    PRIMARY KEY (action_id, position)
+);
+
 -- Sync: the engine's journal (#35) -----------------------------------------
 --
 -- Every engine update, local or received, in commit order; `outgoing` marks
@@ -511,7 +537,7 @@ mod tests {
     /// this, and every database made before is refused: before the first
     /// release that is how the schema changes (update this value), after it
     /// the baseline stays as it is and the change is a migration.
-    const FINGERPRINT: &str = "00672a55b28adb5d97439662f12b5469284ea578bfffc547a2cef0386eeff029";
+    const FINGERPRINT: &str = "295eed99d00fbee3ff50c4a2dcc5901b9cbcd110f8a681dc620f16cb60e11cdf";
 
     #[test]
     fn the_baseline_fingerprint_is_the_one_databases_hold() {

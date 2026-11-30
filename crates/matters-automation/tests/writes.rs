@@ -1,202 +1,12 @@
 //! `Apply`: changes in one batch, over a real D-Bus connection between two
 //! peers (a socket pair), so no bus daemon is needed.
 
-use std::collections::HashMap;
-use std::os::unix::net::UnixStream;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+mod common;
 
-use jiff::civil::{date, Date};
-use matters_automation::{
-    Automation, Item, MemoryClients, Permission, Permissions, MAX_CHANGES, OBJECT_PATH,
-};
-use matters_core::{Area, Database, Tag, Task};
-use zbus::{connection, proxy, Connection, OwnedVariant, Str};
-
-const TODAY: Date = date(2026, 11, 22);
-
-type Dict = HashMap<String, OwnedVariant>;
-
-#[proxy(
-    interface = "io.github.thestephenromano.Matters.Automation1",
-    default_service = "io.github.thestephenromano.Matters",
-    default_path = "/io/github/thestephenromano/Matters/Automation"
-)]
-trait Automation1 {
-    fn get_view(&self, token: &str, view: &str) -> zbus::Result<(String, Vec<Item>)>;
-    fn get(&self, token: &str, id: &str) -> zbus::Result<Item>;
-    fn apply(&self, token: &str, changes: Vec<Dict>, options: Dict) -> zbus::Result<Vec<Dict>>;
-}
-
-struct Fixture {
-    db: Database,
-    clients: Arc<MemoryClients>,
-    /// Every permission.
-    all: String,
-    changed: Arc<AtomicUsize>,
-    _service: Connection,
-    client: Connection,
-}
-
-/// A dictionary of string values, plus `extra` of any type.
-fn dict(pairs: &[(&str, &str)]) -> Dict {
-    pairs
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), OwnedVariant::from(Str::from(*v))))
-        .collect()
-}
-
-fn with(mut d: Dict, key: &str, value: OwnedVariant) -> Dict {
-    d.insert(key.to_owned(), value);
-    d
-}
-
-fn strings(values: &[&str]) -> OwnedVariant {
-    OwnedVariant::try_from(zbus::Variant::from(
-        values.iter().map(|v| v.to_string()).collect::<Vec<_>>(),
-    ))
-    .unwrap()
-}
-
-fn every() -> Permissions {
-    Permissions::of(&[
-        Permission::Read,
-        Permission::Create,
-        Permission::Organise,
-        Permission::Areas,
-        Permission::Trash,
-    ])
-}
-
-fn fixture_on(db: Database) -> Fixture {
-    db.add_tag(&mut Tag::new(uuid(1), "errand", None)).unwrap();
-    let clients = Arc::new(MemoryClients::default());
-    let all = clients.add("agent", every()).unwrap().as_str().to_owned();
-    let changed = Arc::new(AtomicUsize::new(0));
-    let seen = changed.clone();
-    let automation = Automation::new(db.clone(), clients.clone())
-        .with_today(|| TODAY)
-        .with_changed(move || {
-            seen.fetch_add(1, Ordering::SeqCst);
-        });
-    let (a, b) = UnixStream::pair().unwrap();
-    let guid = zbus::Guid::generate();
-    let (service, client) = zbus::block_on(futures_join(
-        connection::Builder::unix_stream(a)
-            .server(guid)
-            .p2p()
-            .serve_at(OBJECT_PATH, automation)
-            .build(),
-        connection::Builder::unix_stream(b).p2p().build(),
-    ));
-    Fixture {
-        db,
-        clients,
-        all,
-        changed,
-        _service: service.unwrap(),
-        client: client.unwrap(),
-    }
-}
-
-/// Run both handshakes at once: each side waits for the other.
-async fn futures_join<A, B>(a: A, b: B) -> (A::Output, B::Output)
-where
-    A: std::future::Future,
-    B: std::future::Future,
-{
-    let mut a = std::pin::pin!(a);
-    let mut b = std::pin::pin!(b);
-    let (mut ra, mut rb) = (None, None);
-    std::future::poll_fn(|cx| {
-        if ra.is_none() {
-            if let std::task::Poll::Ready(v) = a.as_mut().poll(cx) {
-                ra = Some(v);
-            }
-        }
-        if rb.is_none() {
-            if let std::task::Poll::Ready(v) = b.as_mut().poll(cx) {
-                rb = Some(v);
-            }
-        }
-        if ra.is_some() && rb.is_some() {
-            std::task::Poll::Ready(())
-        } else {
-            std::task::Poll::Pending
-        }
-    })
-    .await;
-    (ra.unwrap(), rb.unwrap())
-}
-
-fn fixture() -> Fixture {
-    fixture_on(Database::open_in_memory().unwrap())
-}
-
-fn uuid(n: u128) -> String {
-    uuid::Uuid::from_u128(n).to_string()
-}
-
-impl Fixture {
-    fn proxy(&self) -> Automation1Proxy<'_> {
-        zbus::block_on(Automation1Proxy::new(&self.client)).unwrap()
-    }
-
-    fn apply_as(&self, token: &str, changes: Vec<Dict>, options: Dict) -> zbus::Result<Vec<Dict>> {
-        zbus::block_on(self.proxy().apply(token, changes, options))
-    }
-
-    fn apply(&self, changes: Vec<Dict>) -> zbus::Result<Vec<Dict>> {
-        self.apply_as(&self.all, changes, Dict::new())
-    }
-
-    fn view(&self, name: &str) -> (String, Vec<Item>) {
-        zbus::block_on(self.proxy().get_view(&self.all, name)).unwrap()
-    }
-
-    fn get(&self, id: &str) -> Item {
-        zbus::block_on(self.proxy().get(&self.all, id)).unwrap()
-    }
-
-    /// Every view's revision: equal before and after means nothing changed.
-    fn everything(&self) -> Vec<String> {
-        [
-            "inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash",
-        ]
-        .iter()
-        .map(|v| self.view(v).0)
-        .chain(std::iter::once(format!(
-            "{:?}{:?}",
-            self.db.list_areas().unwrap(),
-            self.db.list_projects().unwrap()
-        )))
-        .collect()
-    }
-}
-
-fn id_of(result: &[Dict], i: usize) -> String {
-    String::try_from(result[i]["id"].try_clone().unwrap()).unwrap()
-}
-
-/// The D-Bus error name of a failed call, and its message.
-fn error<T: std::fmt::Debug>(result: zbus::Result<T>) -> (String, String) {
-    match result {
-        Err(zbus::Error::MethodError(name, message, _)) => {
-            (name.to_string(), message.unwrap_or_default())
-        }
-        other => panic!("expected a method error, got {other:?}"),
-    }
-}
-
-fn named(result: (String, String), error: &str) -> String {
-    assert_eq!(
-        result.0,
-        format!("io.github.thestephenromano.Matters.Automation1.Error.{error}"),
-        "{}",
-        result.1
-    );
-    result.1
-}
+use common::*;
+use matters_automation::{Permission, Permissions, MAX_CHANGES};
+use matters_core::{Area, Database, Task};
+use zbus::OwnedVariant;
 
 #[test]
 fn a_project_and_its_tasks_are_made_in_one_batch_by_ref() {
@@ -233,7 +43,7 @@ fn a_project_and_its_tasks_are_made_in_one_batch_by_ref() {
     assert_eq!(tasks[1].id, id_of(&made, 2));
     assert_eq!(tasks[1].start_date.as_deref(), Some("2026-11-23"));
     assert_eq!(tasks[1].tags.as_deref(), Some(&["errand".to_owned()][..]));
-    assert_eq!(f.changed.load(Ordering::SeqCst), 1);
+    assert_eq!(f.changes(), 1);
 }
 
 #[test]
@@ -369,7 +179,7 @@ fn one_refused_change_leaves_everything_as_it_was() {
         .unwrap();
     let kept = id_of(&made, 0);
     let before = f.everything();
-    let calls = f.changed.load(Ordering::SeqCst);
+    let calls = f.changes();
 
     let missing = f.apply(vec![
         dict(&[("op", "update"), ("id", &kept), ("title", "Changed")]),
@@ -399,7 +209,7 @@ fn one_refused_change_leaves_everything_as_it_was() {
     named(error(unknown_ref), "InvalidChange");
 
     assert_eq!(f.everything(), before);
-    assert_eq!(f.changed.load(Ordering::SeqCst), calls);
+    assert_eq!(f.changes(), calls);
 }
 
 #[test]

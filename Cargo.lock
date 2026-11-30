@@ -2814,6 +2814,7 @@ dependencies = [
  "libcrux-sha2",
  "matters-core",
  "matters-sync",
+ "rusqlite",
  "serde",
  "tempfile",
  "uuid",

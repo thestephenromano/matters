@@ -30,4 +30,6 @@ dirs = "6.0"
 matters-core = { path = "../matters-core", features = ["test-support"] }
 # A joined device, for the clients' tests.
 matters-sync = { path = "../matters-sync" }
+# The record's tests read the tables directly, as their oracle.
+rusqlite = "=0.43.0"
 tempfile = "3.13"

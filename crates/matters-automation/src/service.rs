@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use jiff::civil::Date;
 use matters_core::calendar::Event;
+use matters_core::history::Recorder;
 use matters_core::{Database, MattersError, QueryEngine, Task, View};
 use zbus::interface;
 use zbus::OwnedVariant;
@@ -28,7 +29,7 @@ pub struct Automation {
     today: Box<dyn Fn() -> Date + Send + Sync>,
     events: Option<TodayEvents>,
     activity: Option<Box<dyn Fn() + Send + Sync>>,
-    changed: Option<Box<dyn Fn() + Send + Sync>>,
+    changed: Option<Box<dyn Fn(Option<i64>) + Send + Sync>>,
 }
 
 impl Automation {
@@ -62,8 +63,10 @@ impl Automation {
     }
 
     /// Called after `Apply` changed something: the app reloads its lists,
-    /// as when sync receives changes.
-    pub fn with_changed(mut self, changed: impl Fn() + Send + Sync + 'static) -> Self {
+    /// as when sync receives changes, and offers to undo the action the
+    /// record keeps (`matters_core::history`), given by its number. A
+    /// retried request that changed nothing again gives `None`.
+    pub fn with_changed(mut self, changed: impl Fn(Option<i64>) + Send + Sync + 'static) -> Self {
         self.changed = Some(Box::new(changed));
         self
     }
@@ -346,6 +349,9 @@ impl Automation {
         // lock is not re-entrant).
         // The batch's error, kept here: `matters_core` carries only its own.
         let mut refused: Option<Error> = None;
+        // The recorded action, when the batch ran (not a retry).
+        let mut recorded: Option<i64> = None;
+        let action = &mut recorded;
         let mut run =
             |w: &mut matters_core::Writer<'_>| -> matters_core::Result<Vec<Option<String>>> {
                 let mut keep = |e: Error| {
@@ -365,11 +371,20 @@ impl Automation {
                     refs: BTreeMap::new(),
                     areas,
                 };
+                // What the batch changes, for the record (#204).
+                let mut record = Recorder::new();
                 let mut created = Vec::with_capacity(changes.len());
                 for (i, change) in changes.iter().enumerate() {
+                    state
+                        .touch(w, &mut record, change)
+                        .map_err(|e| keep(e.in_change(i)))?;
                     let made = state.apply(w, change).map_err(|e| keep(e.in_change(i)))?;
+                    if let Some(id) = &made {
+                        record.created(id);
+                    }
                     created.push(made);
                 }
+                *action = record.store(w, &client.id, &client.name)?;
                 Ok(created)
             };
         let done = match &options.request {
@@ -387,7 +402,7 @@ impl Automation {
         match done {
             Ok(ids) => {
                 if let Some(changed) = &self.changed {
-                    changed();
+                    changed(recorded);
                 }
                 Ok(ids)
             }
