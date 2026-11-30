@@ -797,6 +797,61 @@ fn a_snapshot_past_its_budget_is_refused_as_a_checkpoint() {
     assert!(c.start_from_checkpoint(&parts, [9; 16]).unwrap());
 }
 
+/// An honest snapshot of two tasks, one of them placed first, then last,
+/// `places` times: its state is the two tasks, its history every placement.
+fn placed_again_and_again(places: usize) -> Vec<u8> {
+    use matters_core::crdt::{Anchor, Command, Document, Kind};
+    let mut doc = Document::new(5).unwrap();
+    let create = |n: u128| Command::Create {
+        id: id(100 + n),
+        kind: Kind::Task,
+        parent: None,
+        at: Anchor::Last,
+        title: format!("Task {n}"),
+        created_at: 0,
+    };
+    doc.apply(&[create(0), create(1)], 1).unwrap();
+    let commands: Vec<Command> = (0..places)
+        .map(|n| Command::Place {
+            id: id(100),
+            at: if n % 2 == 0 {
+                Anchor::First
+            } else {
+                Anchor::Last
+            },
+        })
+        .collect();
+    doc.apply(&commands, 2).unwrap();
+    doc.snapshot().unwrap()
+}
+
+fn the_child_decodes_a_snapshots_history_not_only_its_state() {
+    // Importing a snapshot decodes its state; its history Loro decodes only
+    // when something reads it, which the receiver may do later, in process.
+    // The child reads it all, so its budget covers that too. Measured for
+    // this snapshot (12 KiB, Loro 1.19.1, debug build), the least budget
+    // that passes is 324 KiB to import it and 8.0 MiB to import it and
+    // read its history: 2 MiB is 6 times the first and a quarter of the
+    // second.
+    let snapshot = placed_again_and_again(40_000);
+    assert!(snapshot.len() < 64 * 1024, "{} bytes", snapshot.len());
+    let doc = matters_core::crdt::Document::import(&snapshot, 1).unwrap();
+    assert_eq!(doc.project().unwrap().tasks.len(), 2);
+    assert!(doc.version().get(&5).is_some_and(|&ops| ops > 40_000));
+    let checker = |memory| {
+        let budget = low(memory, 20, Duration::from_secs(30));
+        ChildProcess::new(std::env::current_exe().unwrap()).with_budgets(budget, budget)
+    };
+    let verdicts = checker(2 * MIB)
+        .check(Blob::Snapshot, &[&snapshot])
+        .unwrap();
+    assert!(refused_for_memory(&verdicts[0]), "{verdicts:?}");
+    let verdicts = checker(64 * MIB)
+        .check(Blob::Snapshot, &[&snapshot])
+        .unwrap();
+    assert_eq!(verdicts, vec![Verdict::Pass]);
+}
+
 /// The test modes of this binary as a child that is no proper checker.
 fn impostor(mode: &str) {
     let mut out = std::io::stdout();
@@ -929,6 +984,10 @@ fn main() {
         (
             "a_snapshot_past_its_budget_is_refused_as_a_checkpoint",
             a_snapshot_past_its_budget_is_refused_as_a_checkpoint,
+        ),
+        (
+            "the_child_decodes_a_snapshots_history_not_only_its_state",
+            the_child_decodes_a_snapshots_history_not_only_its_state,
         ),
     ];
     // Like the harness: names given filter the tests; flags are ignored.
