@@ -173,14 +173,30 @@ Item {
         // not. The view is set as a refresh sets it (bridge.rs).
         function test_a_forked_device_says_so_on_its_row() {
             compare(controller.syncPhase, "off");
-            controller.syncPhase = "on";
-            controller.syncDevicesJson = JSON.stringify([
+            const devices = JSON.stringify([
                 {id: "aa", short: "aaaaaaaa", thisDevice: true, admin: true, forked: false},
                 {id: "bb", short: "bbbbbbbb", thisDevice: false, admin: false, forked: true}]);
+            // Any notice from the live session (off, with no devices) sets
+            // the view again from it (bridge.rs, `sync_changed`), so the
+            // view this test sets is set again whenever a notice undid it.
+            const fake = () => {
+                if (controller.syncPhase !== "on" || controller.syncDevicesJson !== devices) {
+                    controller.syncPhase = "on";
+                    controller.syncDevicesJson = devices;
+                }
+            };
+            fake();
             const d = open();
             const row = name => findChild(d, name);
-            tryVerify(() => row("syncForked-bbbbbbbb") !== null && row("syncForked-bbbbbbbb").visible,
-                      2000, "the forked device's row says so");
+            const shown = () => row("syncForked-bbbbbbbb") !== null && row("syncForked-bbbbbbbb").visible;
+            for (let i = 0; i < 50 && !shown(); ++i) {
+                fake();
+                wait(100);
+            }
+            fake();
+            verify(shown(), "the forked device's row says so; phase: " + controller.syncPhase
+                   + ", devices: " + controller.syncDevicesJson + ", row found: "
+                   + (row("syncForked-bbbbbbbb") !== null) + ", dialog open: " + d.opened);
             const text = row("syncForked-bbbbbbbb").text;
             verify(text.indexOf("two copies of it wrote") >= 0, text);
             verify(text.indexOf("Remove it") >= 0, text);
