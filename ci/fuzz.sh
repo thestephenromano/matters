@@ -11,6 +11,10 @@
 # and it belongs in fuzz/regressions/<target>/ with the fix, where the
 # stable replay tests (tests/fuzz_replay.rs in matters-sync,
 # matters-sync-client and matters-relay) keep checking it.
+#
+# MATTERS_FUZZ_SHARD=k/n fuzzes only every n-th target, in `cargo fuzz
+# list`'s order, from the k-th (counting from 0), so that CI can split a
+# long campaign across n jobs, each with its own budget.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . ci/lib.sh
@@ -19,6 +23,13 @@ all=0
 if [ "${1:-}" = "--all" ]; then all=1; shift; fi
 seconds="${1:-60}"
 base="${MATTERS_FUZZ_BASE:-origin/main}"
+shard="${MATTERS_FUZZ_SHARD:-0/1}"
+if ! [[ "$shard" =~ ^([0-9]+)/([1-9][0-9]*)$ ]] \
+    || [ "${BASH_REMATCH[1]}" -ge "${BASH_REMATCH[2]}" ]; then
+    cannot_run "MATTERS_FUZZ_SHARD is $shard, not k/n with k < n"
+fi
+shard_index="${BASH_REMATCH[1]}"
+shard_count="${BASH_REMATCH[2]}"
 
 require_tool git
 require_tool rustup
@@ -47,6 +58,18 @@ endgroup
 host="$(rustc +"$toolchain" -vV | sed -n 's/^host: //p')"
 [ -n "$host" ] || cannot_run "could not read $toolchain's host triple"
 
+targets=()
+i=0
+for target in $(cargo +"$toolchain" fuzz list --fuzz-dir fuzz); do
+    if [ $((i % shard_count)) -eq "$shard_index" ]; then targets+=("$target"); fi
+    i=$((i + 1))
+done
+[ "$i" -gt 0 ] || cannot_run "cargo fuzz lists no targets"
+if [ "${#targets[@]}" -eq 0 ]; then
+    echo "Shard $shard of the $i fuzz targets has none."
+    exit 0
+fi
+
 group "build the fuzz targets for $host"
 cargo +"$toolchain" fuzz build --fuzz-dir fuzz --target "$host" \
     || cannot_run "the fuzz targets did not build"
@@ -55,7 +78,7 @@ endgroup
 # A scratch copy of the corpus: the fuzzer adds to it, the commit does not.
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-for target in $(cargo +"$toolchain" fuzz list --fuzz-dir fuzz); do
+for target in "${targets[@]}"; do
     group "fuzz $target for ${seconds}s"
     mkdir -p "$work/$target"
     cp -r "fuzz/corpus/$target/." "$work/$target/"

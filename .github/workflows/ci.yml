@@ -174,7 +174,7 @@ jobs:
     name: sync parsers fuzzed
     runs-on: ubuntu-24.04
     container: fedora:44
-    # Seven targets for 60 s each, after a nightly install and build.
+    # Sixteen targets for 60 s each, after a nightly install and build.
     timeout-minutes: 30
     steps:
       - run: dnf -y install --setopt=install_weak_deps=False git

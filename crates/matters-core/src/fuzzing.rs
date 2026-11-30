@@ -40,16 +40,24 @@ pub fn engine_import(data: &[u8]) {
     }
     // Into a document with history of its own, too.
     let mut held = Document::new(2).expect("an empty document");
-    let seed = loro::LoroDoc::new();
-    let _ = seed.set_peer_id(3);
-    let _ = seed.get_map("x").insert("held", 1);
-    seed.commit();
-    if let Ok(history) = seed.export(loro::ExportMode::all_updates()) {
-        let _ = held.merge(&history);
-    }
+    held.merge(held_history()).expect("the held history merges");
     if held.merge_unindexed(data).is_ok() {
         let _ = held.settle();
     }
+}
+
+/// The history [`engine_import`] merges its input into: the same for every
+/// input, so it is made once rather than for each.
+fn held_history() -> &'static [u8] {
+    static HISTORY: OnceLock<Vec<u8>> = OnceLock::new();
+    HISTORY.get_or_init(|| {
+        let seed = loro::LoroDoc::new();
+        seed.set_peer_id(3).expect("a peer ID");
+        seed.get_map("x").insert("held", 1).expect("an insert");
+        seed.commit();
+        seed.export(loro::ExportMode::all_updates())
+            .expect("an export")
+    })
 }
 
 fn route() -> Route {
