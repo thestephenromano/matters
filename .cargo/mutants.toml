@@ -37,9 +37,4 @@ exclude_re = [
     # part on each arrival, work quadratic in a checkpoint's 512 parts.
     'replace == with != in keep_part$',
     'replace < with > in keep_part$',
-    # Undoing an outside action (#204) renames a heading only when its
-    # title differs. Renaming it to the title it has leaves every row as it
-    # was apart from its last-changed time, which nothing shows; the guard
-    # spares a sync operation that changes nothing.
-    'replace match guard now.title != old.title with true in restore_heading$',
 ]

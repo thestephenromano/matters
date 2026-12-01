@@ -52,7 +52,7 @@ impl TaskSnapshot {
 
     /// Put every remembered task back as it was, on local day `today`:
     /// in or out of the Trash, its home and place in its lists, When,
-    /// deadline, status and tags. A task deleted since (the Trash emptied)
+    /// deadline, repeat rule, status and tags. A task deleted since (the Trash emptied)
     /// stays deleted, and a tag deleted since isn't given back. A task that
     /// can't go back (its old project is in the Trash, say) doesn't stop the
     /// others; the first such error is returned once they are done.
@@ -94,10 +94,25 @@ pub(crate) fn restore_task(
     if Home::of(&now)? != home {
         w.set_task_home(id, &home)?;
     }
+    // A repeat rule set, changed or ended (#207). Finishing a repeating
+    // task hands its rule on to the next occurrence, which keeps it: the
+    // rule goes back only when the status stays. An ended rule goes first,
+    // so the old When goes back on a task that no longer repeats, and a
+    // rule last, so it starts on the old date as the window's editor
+    // starts one.
+    let repeat = (old.status == now.status)
+        .then_some(&old.repeat)
+        .filter(|rule| **rule != now.repeat);
+    if let Some(None) = repeat {
+        w.set_task_repeat(id, None, today)?;
+    }
     if (old.start_date, &old.time_of_day, old.is_someday)
         != (now.start_date, &now.time_of_day, now.is_someday)
     {
         restore_when(w, old, today)?;
+    }
+    if let Some(Some(rule)) = repeat {
+        w.set_task_repeat(id, Some(rule.clone()), today)?;
     }
     if old.deadline != now.deadline {
         w.set_task_deadline(id, old.deadline)?;

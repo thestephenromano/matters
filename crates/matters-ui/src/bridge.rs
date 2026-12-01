@@ -1807,6 +1807,7 @@ impl qobject::AppController {
                             Why::ChangedSince => "changed",
                             Why::Gone => "gone",
                             Why::Holds => "holds",
+                            Why::UnderHeading => "under_heading",
                             Why::Refused(_) => "refused",
                         };
                         serde_json::json!({

@@ -16,9 +16,10 @@ use std::fmt;
 pub enum Permission {
     /// Read views, find and get items.
     Read,
-    /// Add tasks, projects, headings and checklist items.
+    /// Add tasks, projects and headings.
     Create,
-    /// Change, schedule, complete, move and order items.
+    /// Change, schedule, complete, move and order items, and add to a
+    /// task's checklist.
     Organise,
     /// Create, rename and order areas.
     Areas,

@@ -53,7 +53,7 @@ pub struct NewTask {
 
 /// A repeat rule. It starts on the task's date, or today for a task with
 /// none.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Repeat {
     /// Every this many days, weeks, months or years: 1 to 999.
@@ -77,7 +77,7 @@ fn one() -> u16 {
 }
 
 /// What a rule repeats on. Days of the week are 1 (Monday) to 7 (Sunday).
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Frequency {
     Daily,
@@ -174,7 +174,7 @@ pub struct AddedProject {
 }
 
 /// A change with `op` and the text arguments given.
-fn change(op: &str, args: &[(&str, Option<&String>)]) -> Change {
+pub(crate) fn change(op: &str, args: &[(&str, Option<&String>)]) -> Change {
     let mut change = Change::from([("op".to_owned(), Variant::from(op.to_owned()))]);
     for (key, value) in args {
         if let Some(value) = value {
@@ -192,7 +192,7 @@ fn list(mut change: Change, key: &str, values: &[String]) -> Change {
     change
 }
 
-fn nothing(what: &str) -> Result<(), String> {
+pub(crate) fn nothing(what: &str) -> Result<(), String> {
     Err(format!("give at least one {what}"))
 }
 

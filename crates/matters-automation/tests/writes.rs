@@ -280,8 +280,17 @@ fn each_change_needs_its_own_permission() {
     );
     let before = f.everything();
 
-    let cases: [(&str, Dict); 6] = [
+    let cases: [(&str, Dict); 7] = [
         (&creator, dict(&[("op", "complete"), ("id", &task)])),
+        // Adding to an existing task's checklist changes the task (#207).
+        (
+            &creator,
+            dict(&[
+                ("op", "add_checklist_item"),
+                ("task_id", &task),
+                ("title", "No"),
+            ]),
+        ),
         (&creator, dict(&[("op", "trash"), ("id", &task)])),
         (&organiser, dict(&[("op", "create_task"), ("title", "No")])),
         (&organiser, dict(&[("op", "create_area"), ("title", "No")])),
@@ -510,10 +519,18 @@ fn a_new_task_takes_every_field_and_new_tags_are_made() {
         task.tags.as_deref(),
         Some(&["errand".to_owned(), "Garden".to_owned()][..])
     );
-    assert_eq!(
-        task.checklist.as_deref(),
-        Some(&[("Ferns".to_owned(), false), ("Cactus".to_owned(), false)][..])
-    );
+    let checklist: Vec<(&str, bool)> = task
+        .checklist
+        .iter()
+        .flatten()
+        .map(|(_, title, done)| (title.as_str(), *done))
+        .collect();
+    assert_eq!(checklist, [("Ferns", false), ("Cactus", false)]);
+    // The rule as `Get` gives it is the form `repeat` takes.
+    assert_eq!(task.repeat_paused, Some(false));
+    let given: serde_json::Value = serde_json::from_str(task.repeat.as_deref().unwrap()).unwrap();
+    assert_eq!(given["every"], 2);
+    assert_eq!(given["count"], 5);
     let rule = f.db.get_task(&task.id).unwrap().unwrap().repeat.unwrap();
     assert_eq!(rule.every, 2);
     assert_eq!(rule.start, TODAY);
@@ -710,4 +727,241 @@ fn an_unknown_or_trashed_place_is_refused_by_name() {
         assert!(message.contains(names), "{message}");
     }
     assert_eq!(f.everything(), before);
+}
+
+#[test]
+fn tasks_get_reminders_and_repeats_that_pause_and_end() {
+    let f = fixture();
+    let made = f
+        .apply(vec![dict(&[("op", "create_task"), ("title", "Water")])])
+        .unwrap();
+    let task = id_of(&made, 0);
+    let update = |pairs: &[(&str, &str)]| {
+        let mut change = dict(&[("op", "update"), ("id", &task)]);
+        change.extend(dict(pairs));
+        f.apply(vec![change])
+    };
+
+    // A reminder dates an undated task today, as in the window.
+    update(&[("reminder", "9am")]).unwrap();
+    let t = f.get(&task);
+    assert_eq!(t.reminder.as_deref(), Some("09:00"));
+    assert_eq!(t.start_date.as_deref(), Some("2026-11-22"));
+    update(&[("reminder", "none")]).unwrap();
+    assert_eq!(f.get(&task).reminder, None);
+
+    let weekly = r#"{"frequency": {"kind": "weekly", "days": [1]}}"#;
+    update(&[("repeat", weekly)]).unwrap();
+    let t = f.get(&task);
+    assert_eq!((t.repeats, t.repeat_paused), (Some(true), Some(false)));
+    let rule = |f: &Fixture| f.db.get_task(&task).unwrap().unwrap().repeat;
+
+    // Paused alone pauses the rule the task has; a new rule keeps the
+    // pause, as the window's editor does, unless told otherwise.
+    let paused = |on: bool| {
+        with(
+            dict(&[("op", "update"), ("id", &task)]),
+            "paused",
+            OwnedVariant::from(on),
+        )
+    };
+    f.apply(vec![paused(true)]).unwrap();
+    assert_eq!(f.get(&task).repeat_paused, Some(true));
+    let daily = r#"{"every": 3, "frequency": {"kind": "daily"}}"#;
+    update(&[("repeat", daily)]).unwrap();
+    let now = rule(&f).unwrap();
+    assert_eq!((now.every, now.paused), (3, true));
+    let mut resumed = paused(false);
+    resumed.extend(dict(&[("repeat", weekly)]));
+    f.apply(vec![resumed]).unwrap();
+    assert!(!rule(&f).unwrap().paused);
+    // The rule `Get` gives is the form `repeat` takes.
+    let given = f.get(&task).repeat.unwrap();
+    update(&[("repeat", &given)]).unwrap();
+
+    update(&[("repeat", "none")]).unwrap();
+    assert_eq!(f.get(&task).repeats, Some(false));
+    let refused = f.apply(vec![paused(true)]);
+    assert!(named(error(refused), "InvalidChange").contains("does not repeat"));
+    let refused = update(&[("repeat", r#"{"frequency": {"kind": "weekly", "days": []}}"#)]);
+    assert!(named(error(refused), "InvalidChange").contains("repeat: "));
+    let refused = update(&[("reminder", "25:00")]);
+    assert!(named(error(refused), "InvalidChange").contains("Not a time"));
+}
+
+#[test]
+fn headings_checklists_and_projects_are_renamed_moved_and_ordered() {
+    let f = fixture();
+    let made = f
+        .apply(vec![
+            dict(&[("op", "create_area"), ("title", "Home"), ("ref", "a")]),
+            dict(&[
+                ("op", "create_project"),
+                ("title", "Garden"),
+                ("area_id", "ref:a"),
+                ("ref", "p"),
+            ]),
+            dict(&[
+                ("op", "create_project"),
+                ("title", "House"),
+                ("area_id", "ref:a"),
+                ("ref", "q"),
+            ]),
+            dict(&[
+                ("op", "create_heading"),
+                ("project_id", "ref:p"),
+                ("title", "Spring"),
+                ("ref", "h1"),
+            ]),
+            dict(&[
+                ("op", "create_heading"),
+                ("project_id", "ref:p"),
+                ("title", "Summer"),
+                ("ref", "h2"),
+            ]),
+            with(
+                dict(&[
+                    ("op", "create_task"),
+                    ("title", "Sow"),
+                    ("project_id", "ref:p"),
+                    ("heading_id", "ref:h2"),
+                ]),
+                "checklist",
+                strings(&["Beans", "Peas"]),
+            ),
+        ])
+        .unwrap();
+    let [_, garden, house, spring, summer, sow] = [0, 1, 2, 3, 4, 5].map(|i| id_of(&made, i));
+    let headings = |project: &str| -> Vec<String> {
+        f.get(project)
+            .headings
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, title)| title)
+            .collect()
+    };
+    let checklist = || -> Vec<(String, String)> {
+        f.get(&sow)
+            .checklist
+            .unwrap()
+            .into_iter()
+            .map(|(id, title, _)| (id, title))
+            .collect()
+    };
+    let [beans, peas] = [0, 1].map(|i| checklist()[i].0.clone());
+
+    f.apply(vec![
+        dict(&[("op", "update"), ("id", &summer), ("title", "High summer")]),
+        dict(&[("op", "place"), ("id", &summer)]),
+        dict(&[("op", "update"), ("id", &peas), ("title", "Sweet peas")]),
+        dict(&[("op", "place"), ("id", &peas)]),
+        // House first among Home's projects.
+        dict(&[("op", "place"), ("id", &house)]),
+    ])
+    .unwrap();
+    assert_eq!(headings(&garden), ["High summer", "Spring"]);
+    let titles: Vec<String> = checklist().into_iter().map(|(_, t)| t).collect();
+    assert_eq!(titles, ["Sweet peas", "Beans"]);
+    let order: Vec<String> =
+        f.db.list_projects()
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+    assert_eq!(order, [house.clone(), garden.clone()]);
+    f.apply(vec![dict(&[
+        ("op", "place"),
+        ("id", &beans),
+        ("after", &peas),
+    ])])
+    .unwrap();
+
+    // A heading moves with its tasks, last in its new project.
+    f.apply(vec![dict(&[
+        ("op", "move"),
+        ("id", &summer),
+        ("to", &format!("project:{house}")),
+    ])])
+    .unwrap();
+    assert_eq!(headings(&garden), ["Spring"]);
+    assert_eq!(headings(&house), ["High summer"]);
+    let t = f.get(&sow);
+    assert_eq!(t.project_id.as_deref(), Some(house.as_str()));
+    assert_eq!(t.heading_id.as_deref(), Some(summer.as_str()));
+
+    // What a heading, checklist item or project doesn't have is refused.
+    for (change, says) in [
+        (
+            dict(&[("op", "update"), ("id", &spring), ("notes", "No")]),
+            "a heading has no \"notes\"",
+        ),
+        (
+            dict(&[("op", "update"), ("id", &beans), ("when", "today")]),
+            "a checklist item has no \"when\"",
+        ),
+        (
+            dict(&[("op", "update"), ("id", &garden), ("reminder", "9am")]),
+            "a project has no \"reminder\"",
+        ),
+        (
+            dict(&[("op", "place"), ("id", &spring), ("view", "today")]),
+            "\"view\" is for tasks",
+        ),
+        (dict(&[("op", "place"), ("id", &sow)]), "needs the \"view\""),
+        (
+            dict(&[("op", "move"), ("id", &spring), ("to", "inbox")]),
+            "a heading moves to \"project:<id>\"",
+        ),
+        (
+            dict(&[("op", "tag"), ("id", &spring), ("tag", "errand")]),
+            "tag does not apply to heading",
+        ),
+        (
+            dict(&[("op", "trash"), ("id", &beans)]),
+            "trash does not apply to checklist item",
+        ),
+    ] {
+        let refused = f.apply(vec![change]);
+        let message = named(error(refused), "InvalidChange");
+        assert!(message.contains(says), "{message:?} should say {says:?}");
+    }
+    // Into a project that is not there.
+    let missing = f.apply(vec![dict(&[
+        ("op", "move"),
+        ("id", &spring),
+        ("to", "project:no-such-project"),
+    ])]);
+    named(error(missing), "NotFound");
+}
+
+#[test]
+fn this_evening_is_ordered_within_today() {
+    let f = fixture();
+    let made = f
+        .apply(
+            ["Cook", "Read", "Walk"]
+                .iter()
+                .map(|title| dict(&[("op", "create_task"), ("title", title), ("when", "evening")]))
+                .collect(),
+        )
+        .unwrap();
+    let [cook, read, walk] = [0, 1, 2].map(|i| id_of(&made, i));
+    f.apply(vec![
+        dict(&[("op", "place"), ("id", &walk), ("view", "today")]),
+        dict(&[
+            ("op", "place"),
+            ("id", &cook),
+            ("view", "today"),
+            ("after", &read),
+        ]),
+    ])
+    .unwrap();
+    let evening: Vec<String> = f
+        .view("today")
+        .1
+        .into_iter()
+        .filter(|i| i.section.as_deref() == Some("evening"))
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(evening, [walk, read, cook]);
 }

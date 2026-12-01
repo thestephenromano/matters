@@ -44,6 +44,19 @@ pub fn made(answer: Vec<HashMap<String, OwnedVariant>>) -> Result<Vec<String>, S
         .collect()
 }
 
+/// The IDs `Apply` gave, one per change: `""` for a change that made
+/// nothing.
+pub fn ids(answer: Vec<HashMap<String, OwnedVariant>>) -> Vec<String> {
+    answer
+        .into_iter()
+        .map(|made| {
+            made.get("id")
+                .and_then(|id| id.downcast_ref::<String>().ok())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
 /// What an MCP client's model is told when a call fails: the app's own
 /// reason, and what the user can do about it.
 pub fn describe(err: &zbus::Error) -> String {

@@ -32,6 +32,7 @@ use crate::domain::{
     Area, ChecklistItem, Heading, Outcome, Project, Schedule, Status, Tagged, Task,
 };
 use crate::error::{MattersError, Result};
+use crate::ordering::Ordered;
 use crate::storage::{Database, Writer};
 use crate::undo::{own_tags, restore_tags, restore_task};
 
@@ -192,6 +193,23 @@ impl Image {
         self.settled() == other.settled()
     }
 
+    /// Whether `self` and `other` are the item alike, in its place too:
+    /// only its last-changed time aside (#207).
+    fn unmoved(&self, other: &Image) -> bool {
+        let mut a = self.clone();
+        let mut b = other.clone();
+        for image in [&mut a, &mut b] {
+            match image {
+                Image::Area { area, .. } => area.updated_at = 0,
+                Image::Project { project, .. } => project.updated_at = 0,
+                Image::Heading { heading } => heading.updated_at = 0,
+                Image::Task { task, .. } => task.updated_at = 0,
+                Image::ChecklistItem { item } => item.updated_at = 0,
+            }
+        }
+        a == b
+    }
+
     fn to_json(&self) -> Result<String> {
         serde_json::to_string(self)
             .map_err(|e| MattersError::Validation(format!("could not record an item: {e}")))
@@ -245,6 +263,34 @@ impl Recorder {
         Ok(())
     }
 
+    /// Remember every task under heading `id` (moving it to another
+    /// project moves them too, #207).
+    pub fn touch_heading_tasks(&mut self, w: &Writer<'_>, id: &str) -> Result<()> {
+        for task in ids(
+            w,
+            "SELECT id FROM tasks WHERE heading_id = ?1 ORDER BY id",
+            id,
+        )? {
+            self.touch(w, &task)?;
+        }
+        Ok(())
+    }
+
+    /// Remember the other tasks of task `id`'s repeating series that hold
+    /// a rule: giving `id` a rule takes it from them (#207).
+    pub fn touch_series(&mut self, w: &Writer<'_>, id: &str) -> Result<()> {
+        for task in ids(
+            w,
+            "SELECT id FROM tasks WHERE repeat_rule IS NOT NULL AND id != ?1
+                AND repeat_series = (SELECT COALESCE(repeat_series, id) FROM tasks WHERE id = ?1)
+             ORDER BY id",
+            id,
+        )? {
+            self.touch(w, &task)?;
+        }
+        Ok(())
+    }
+
     /// Item `id` was created by the action.
     pub fn created(&mut self, id: &str) {
         if self.seen.insert(id.to_owned()) {
@@ -270,8 +316,10 @@ impl Recorder {
         let mut rows = Vec::new();
         for (id, before) in self.items {
             let after = Image::take(w, &id)?;
+            // An item only moved in its list was changed: a reorder is an
+            // action too (#207).
             let unchanged = match (&before, &after) {
-                (Some(before), Some(after)) => before.same(after),
+                (Some(before), Some(after)) => before.unmoved(after),
                 (None, None) => true,
                 _ => false,
             };
@@ -384,9 +432,13 @@ pub enum Why {
     /// It no longer exists (the Trash was emptied, say).
     Gone,
     /// Putting it back would also change items the action did not touch:
-    /// it made a project, area, heading or task that now holds others, or
-    /// it reopened a project that now has other open tasks.
+    /// it made a project, area, heading or task that now holds others, it
+    /// reopened a project that now has other open tasks, or it moved a
+    /// heading that now holds other tasks.
     Holds,
+    /// It moved with a heading that is left where it is, and can only go
+    /// back under it (#207).
+    UnderHeading,
     /// The app refused to put it back: the reason.
     Refused(String),
 }
@@ -622,7 +674,7 @@ fn plan<'i>(w: &Writer<'_>, items: &'i [Recorded]) -> Result<Plan<'i>> {
         match &item.before {
             None if holds_others(w, &now, &created)? => left.push(left_item(item, Why::Holds)),
             None => remove.push((item, Step::Remove(now))),
-            Some(before) if recloses_others(w, before, &now, &recorded)? => {
+            Some(before) if takes_others(w, before, &now, &recorded)? => {
                 left.push(left_item(item, Why::Holds))
             }
             Some(before) => {
@@ -635,6 +687,36 @@ fn plan<'i>(w: &Writer<'_>, items: &'i [Recorded]) -> Result<Plan<'i>> {
             }
         }
     }
+    // A moved heading that stays where it is keeps the tasks it took with
+    // it (#207): each can only go back under it.
+    let kept: Vec<&str> = left
+        .iter()
+        .filter(|l| l.kind == ItemKind::Heading)
+        .filter(|l| {
+            items.iter().any(|i| {
+                i.id == l.id
+                    && matches!(
+                        (&i.before, &i.after),
+                        (Some(Image::Heading { heading: b }), Some(Image::Heading { heading: a }))
+                            if b.project_id != a.project_id
+                    )
+            })
+        })
+        .map(|l| l.id.as_str())
+        .collect();
+    let mut stays = Vec::new();
+    restore.retain(|(item, _)| {
+        let under = match &item.before {
+            Some(Image::Task { task, .. }) => task.heading_id.as_deref(),
+            _ => None,
+        };
+        let stays_under = under.is_some_and(|heading| kept.contains(&heading));
+        if stays_under {
+            stays.push(left_item(item, Why::UnderHeading));
+        }
+        !stays_under
+    });
+    left.extend(stays);
     // Containers first when putting back (a task can't go back into a
     // project still in the Trash), and last when removing.
     restore.sort_by_key(|(item, _)| item.kind.rank());
@@ -668,27 +750,34 @@ fn holds_others(w: &Writer<'_>, now: &Image, created: &HashSet<&str>) -> Result<
     Ok(inside.iter().any(|i| !created.contains(i.as_str())))
 }
 
-/// Whether putting project `before` back finished would close open tasks
-/// the action did not touch: ones added to it since it was reopened.
-fn recloses_others(
+/// Whether putting `before` back would also change items the action did
+/// not touch: project `before`, finished again, would close open tasks
+/// added to it since it was reopened; a heading moved back to its old
+/// project would take tasks filed under it since it moved (#207).
+fn takes_others(
     w: &Writer<'_>,
     before: &Image,
     now: &Image,
     recorded: &HashSet<&str>,
 ) -> Result<bool> {
-    let (Image::Project { project: old, .. }, Image::Project { project: now, .. }) = (before, now)
-    else {
-        return Ok(false);
+    let inside = match (before, now) {
+        (Image::Project { project: old, .. }, Image::Project { project: now, .. })
+            if old.status != Status::Open && now.status == Status::Open =>
+        {
+            ids(
+                w,
+                "SELECT id FROM tasks WHERE project_id = ?1 AND status = 'open' AND trashed_at IS NULL",
+                &now.id,
+            )?
+        }
+        (Image::Heading { heading: old }, Image::Heading { heading: now })
+            if old.project_id != now.project_id =>
+        {
+            ids(w, "SELECT id FROM tasks WHERE heading_id = ?1", &now.id)?
+        }
+        _ => return Ok(false),
     };
-    if old.status == Status::Open || now.status != Status::Open {
-        return Ok(false);
-    }
-    let open = ids(
-        w,
-        "SELECT id FROM tasks WHERE project_id = ?1 AND status = 'open' AND trashed_at IS NULL",
-        &now.id,
-    )?;
-    Ok(open.iter().any(|i| !recorded.contains(i.as_str())))
+    Ok(inside.iter().any(|i| !recorded.contains(i.as_str())))
 }
 
 fn ids(w: &Writer<'_>, sql: &str, id: &str) -> Result<Vec<String>> {
@@ -753,6 +842,11 @@ fn restore_project(w: &mut Writer<'_>, old: &Project, tags: &[String], today: Da
     if old.deadline != now.deadline {
         w.set_project_deadline(id, old.deadline)?;
     }
+    // After a refiling, which can give it a new key.
+    let now = w.query().project(id)?.unwrap_or(now);
+    if old.sort_order != now.sort_order {
+        w.restore_order(Ordered::Project, id, old.sort_order)?;
+    }
     if old.status != now.status {
         if now.status != Status::Open {
             w.reopen_project(id)?;
@@ -782,15 +876,31 @@ fn restore_area(w: &mut Writer<'_>, old: &Area, tags: &[String]) -> Result<()> {
     if old.title != now.title {
         w.rename_area(id, &old.title)?;
     }
+    if old.sort_order != now.sort_order {
+        w.restore_order(Ordered::Area, id, old.sort_order)?;
+    }
     restore_tags(w, Tagged::Area(id), tags)
     // Back to the Trash, if it was there, last ([`Step::Retrash`]).
 }
 
+/// Put heading `old.id` back as `old`: in its old project, with the tasks
+/// under it (#207), and with its old title.
 fn restore_heading(w: &mut Writer<'_>, old: &Heading) -> Result<()> {
-    match w.get_heading(&old.id)? {
-        Some(now) if now.title != old.title => w.rename_heading(&old.id, &old.title),
-        _ => Ok(()),
+    let Some(now) = w.get_heading(&old.id)? else {
+        return Ok(());
+    };
+    if now.project_id != old.project_id {
+        w.move_heading_to_project(&old.id, &old.project_id)?;
     }
+    if now.title != old.title {
+        w.rename_heading(&old.id, &old.title)?;
+    }
+    // After a move back, which puts it last.
+    let now = w.get_heading(&old.id)?.unwrap_or(now);
+    if now.sort_order != old.sort_order {
+        w.restore_order(Ordered::Heading, &old.id, old.sort_order)?;
+    }
+    Ok(())
 }
 
 fn restore_checklist_item(w: &mut Writer<'_>, old: &ChecklistItem) -> Result<()> {
@@ -802,6 +912,9 @@ fn restore_checklist_item(w: &mut Writer<'_>, old: &ChecklistItem) -> Result<()>
     }
     if now.is_completed != old.is_completed {
         w.set_checklist_item_done(&old.id, old.is_completed)?;
+    }
+    if now.sort_order != old.sort_order {
+        w.restore_order(Ordered::ChecklistItem, &old.id, old.sort_order)?;
     }
     Ok(())
 }

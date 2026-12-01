@@ -44,8 +44,8 @@ Every call carries the caller's client token as its first argument. Each client 
 | Permission | Allows |
 |---|---|
 | Read | Views, find and get |
-| Create | Adding tasks, projects, headings and checklist items |
-| Organise | Changing, scheduling, completing, moving and ordering items |
+| Create | Adding tasks, projects and headings |
+| Organise | Changing, scheduling, completing, moving and ordering items, and adding to a task's checklist |
 | Areas | Creating, renaming and ordering areas |
 | Trash | Moving items to the Trash and putting them back (an area needs Areas too) |
 
@@ -111,7 +111,9 @@ The value formats are:
 | `start`, `end`, `all_day`, `calendar_id` | s, s, b, s | events |
 | `lists` | as | `Get` on a task: the sidebar views that list it, which can be none (a task in a trashed project) or two (Today and Anytime) |
 | `project_title`, `area_title`, `heading_title` | s | `Get`: the titles of what `project_id`, `area_id` and `heading_id` name |
-| `checklist` | a(sb) | `Get` on a task with a checklist: each item's title and whether it is done, in order |
+| `checklist` | a(ssb) | `Get` on a task with a checklist: each item's ID, title and whether it is done, in order |
+| `headings` | a(ss) | `Get` on a project with headings: each one's ID and title, in order, empty ones too |
+| `repeat`, `repeat_paused` | s, b | `Get` on a repeating task: its rule as JSON, in the form `repeat` takes (below), and whether it is paused |
 
 ## Methods
 
@@ -155,7 +157,7 @@ Returns the tasks, projects and areas whose titles match, as Quick Find shows th
 
 **Needs:** Read.
 
-Returns one task, project or area by its ID, with its place. For a task, that is the sidebar views that list it (`lists`), the titles of its project, area and heading, and its checklist. For a project, it is its area's title. Projects and areas come with their tags.
+Returns one task, project or area by its ID, with its place. For a task, that is the sidebar views that list it (`lists`), the titles of its project, area and heading, its checklist and its repeat rule. For a project, it is its area's title and its headings, which no view lists when they are empty. Projects and areas come with their tags.
 
 ### `ListProjects(token s) → aa{sv}` and `ListAreas(token s) → aa{sv}`
 
@@ -185,14 +187,14 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 | `create_task` | Create | `title`; optional `notes`, `when`, `deadline`, `reminder`, `repeat`, `tags` (as), `checklist` (as, item titles in order), and `area_id` or `project_id` (with `heading_id`). Without a home it goes to the Inbox. |
 | `create_project` | Create | `title`; optional `notes`, `when`, `deadline`, `tags` (as), `area_id` |
 | `create_heading` | Create | `project_id`, `title` |
-| `add_checklist_item` | Create | `task_id`, `title` |
+| `add_checklist_item` | Organise | `task_id`, `title`. It goes last in the checklist. |
 | `create_area` | Areas | `title` |
 | `rename_area` | Areas | `id`, `title` |
-| `update` | Organise | `id` of a task or project; any of `title`, `notes`, `when`, `deadline` |
+| `update` | Organise | `id` of a task or project, with any of `title`, `notes`, `when` and `deadline`; for a task also `reminder`, `repeat` and `paused` (b). `id` of a heading or checklist item, with `title`. |
 | `complete`, `cancel` | Organise | `id`. A project needs `open_tasks`: `complete` or `cancel`, for its open tasks. |
 | `reopen` | Organise | `id` of a finished task or project |
-| `move` | Organise | `id`, `to`: a task goes to `inbox`, `area:<id>` or `project:<id>` (with `heading_id`); a project to `area:<id>` or `none` |
-| `place` | Organise | `id` of a task, `view` (`inbox`, `today`, `project:<id>` or `area:<id>`), optional `after`: the task it follows. Without `after` it goes first. |
+| `move` | Organise | `id`, `to`: a task goes to `inbox`, `area:<id>` or `project:<id>` (with `heading_id`); a project to `area:<id>` or `none`; a heading, with the tasks under it, to `project:<id>`, last among its headings |
+| `place` | Organise | `id`, optional `after`: the item it follows. Without `after` it goes first. A task needs `view`, the list it is ordered in: `inbox`, `today`, `project:<id>` or `area:<id>`. A heading is ordered in its project, a project among its area's projects (or those in no area), and a checklist item in its task's checklist. |
 | `tag`, `untag` | Organise | `id` of a task, project or area; `tag`, an existing tag's name |
 | `check` | Organise | `id` of a checklist item; optional `done` (b, default true) |
 | `trash`, `restore` | Trash | `id` of a task, project or area. An area needs Areas too. |
@@ -203,9 +205,11 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 
 **Tags.** A new task or project is given the tags named, matched to existing tags whatever their case. A name no tag has yet makes a new tag (#206). `tag` takes only existing tags. A tag made by a batch stays when the batch is undone.
 
-**Dates and times.** `when` takes what the When field takes: `today`, `evening` or `this evening`, `someday`, `anytime` (no date), a date such as `2026-12-01`, or a phrase such as `tomorrow` or `fri`. `deadline` takes the same days, or `none` to clear it. Text the window would refuse is refused with the window's words: `When "fri 9am": Not a date`. A numeric date that reads as different days month first and day first (`3/4`) is also refused, because a program has no locale to settle it; use `YYYY-MM-DD`. `reminder` takes what the reminder field takes, such as `9:30`, `9pm` or `noon` (`reminder "25:00": Not a time`), and dates an undated task today, as in the window.
+**Dates and times.** `when` takes what the When field takes: `today`, `evening` or `this evening`, `someday`, `anytime` (no date), a date such as `2026-12-01`, or a phrase such as `tomorrow` or `fri`. `deadline` takes the same days, or `none` to clear it. Text the window would refuse is refused with the window's words: `When "fri 9am": Not a date`. A numeric date that reads as different days month first and day first (`3/4`) is also refused, because a program has no locale to settle it; use `YYYY-MM-DD`. `reminder` takes what the reminder field takes, such as `9:30`, `9pm` or `noon` (`reminder "25:00": Not a time`), and dates an undated task today, as in the window. In `update`, `reminder` also takes `none`, to clear it.
 
-**Repeats.** `repeat` is a rule as JSON: `every` (1 to 999, default 1), `frequency`, and optionally `after_completion` (default false), `until` (a day, as `deadline` takes it) and `count` (how many times in all, at least 1). `frequency` is one of `{"kind": "daily"}`, `{"kind": "weekly", "days": [1, 4]}` (1 is Monday), `{"kind": "monthly_on_day", "day": 15}` (-1 for the last), `{"kind": "monthly_on_weekday", "nth": 2, "weekday": 2}` (`nth` -1 for the last) or `{"kind": "yearly", "month": 3, "day": 1}`. The rule starts on the task's date, or today for a task with none, as the window's repeat editor does, and is checked as the editor checks it: `repeat: a weekly repeat needs at least one day`. Other keys are refused.
+**Repeats.** `repeat` is a rule as JSON: `every` (1 to 999, default 1), `frequency`, and optionally `after_completion` (default false), `until` (a day, as `deadline` takes it) and `count` (how many times in all, at least 1). `frequency` is one of `{"kind": "daily"}`, `{"kind": "weekly", "days": [1, 4]}` (1 is Monday), `{"kind": "monthly_on_day", "day": 15}` (-1 for the last), `{"kind": "monthly_on_weekday", "nth": 2, "weekday": 2}` (`nth` -1 for the last) or `{"kind": "yearly", "month": 3, "day": 1}`. The rule starts on the task's date, or today for a task with none, as the window's repeat editor does, and is checked as the editor checks it: `repeat: a weekly repeat needs at least one day`. Other keys are refused. In `update` (#207), `repeat` replaces a task's rule or, as `none`, ends it, and `paused` pauses or resumes it. A new rule keeps the old one's pause unless `paused` is given, as in the window's editor. `paused` on a task that doesn't repeat is refused. Giving a task a rule takes it from the other tasks of its series, as the window does.
+
+**Order.** `place` orders an item as dragging it in the window does. Today's tasks and This Evening's are each ordered within their own section, so `after` must be in the same one; `when` moves a task between them. A task placed past a heading in a project is filed under it, as in the window. Each item an operation doesn't apply to is refused: a heading has no `when`, a checklist item can't be tagged, and so on.
 
 **The Links client** (`matters://` links, #69) never trashes or restores anything and never changes areas, whatever it was allowed.
 
@@ -213,11 +217,12 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 
 Each batch `Apply` makes is recorded on this device, in the same transaction, so a batch that is applied is always recorded and a refused one never is (#204, `matters_core::history`). The record holds the client's ID and name, the time, and every item the batch changed, with an image of each before and after. A retried `request` adds nothing, and nor does a batch that left every item as it was. The record is never synced. It keeps the actions of the last 14 days, up to the newest 100; whichever limit is reached first applies.
 
-An action is undone as one step, from the window. Every item it changed goes back as it was, through the same operations the window uses. Items it made go to the Trash; checklist items, which have no Trash, are deleted. The following are left as they are and listed to the user:
+An action is undone as one step, from the window. Every item it changed goes back as it was, through the same operations the window uses, to its place in its lists too. A batch that only reorders is an action like any other (#207): placing an item records the list it is placed in, since placing can renumber its neighbours. Items it made go to the Trash; checklist items, which have no Trash, are deleted. The following are left as they are and listed to the user:
 
 - an item changed since the action (in the window, by another client or by sync). Order positions don't count, since moving other items can renumber them;
 - an item gone since (the Trash was emptied);
-- an item the action made that now holds items it did not make, and a project the action reopened that now has other open tasks.
+- an item the action made that now holds items it did not make, and a project the action reopened that now has other open tasks;
+- a heading the action moved to another project that now holds tasks it did not move, and the tasks that moved with it, which can only go back under it.
 
 A repeating task the action completed is reopened as the window reopens one, and the next occurrence it made stays. A task or project finished again takes the time of the undo as its finish time. An action can be undone once.
 
@@ -270,10 +275,12 @@ There is no method to undo over the interface: undoing an agent's action is the 
 - retried requests, and request IDs being each client's own;
 - the limits on changes and options;
 - each field of a new task and project, a new tag made once, and dates, times and repeats the window refuses, refused in its words;
+- reminders set and cleared on existing tasks, and repeats set, paused, resumed and ended, a new rule keeping the old one's pause;
+- headings and checklist items renamed and ordered, headings moved with their tasks, projects ordered within their area, This Evening ordered within Today, and what an item doesn't have refused;
 - an unknown or trashed place;
 - dates that read differently by locale;
 - with sync on, a batch is one journal row and the engine agrees with the rows.
 
-`crates/matters-automation/tests/history.rs` checks the record against the tables themselves, and that undoing a batch puts each kind of change back as one step, including everything a batch made: a project, its headings, and tasks with their checklists, tags, reminders and repeats.
+`crates/matters-automation/tests/history.rs` checks the record against the tables themselves, and that undoing a batch puts each kind of change back as one step. That includes everything a batch made (a project, its headings, and tasks with their checklists, tags, reminders and repeats), the reminders, repeats, headings and checklist items it changed, a heading it moved, and a batch that only reorders. `crates/matters-core/tests/history_tests.rs` checks the same in the core: a repeat rule set, changed, paused or ended goes back, a completed repeating task's rule stays with its next occurrence, a rule taken from a series goes back to it, and a moved heading goes back with its tasks unless it now holds others.
 
 In `matters-core`, `tests/views_listing_tests.rs` checks the views `Get` says a task is in against each view's own listing. `tests/batch_tests.rs` covers the batches themselves: one record, all or nothing, the size cap and request IDs.

@@ -774,6 +774,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>stays under its heading, which was left as it is</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>couldn&apos;t be put back</source>
         <translation type="unfinished"></translation>
     </message>

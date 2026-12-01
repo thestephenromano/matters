@@ -5300,6 +5300,7 @@ Item {
             case "changed": return qsTr("changed since");
             case "gone": return qsTr("no longer exists");
             case "holds": return qsTr("now holds items it didn't make");
+            case "under_heading": return qsTr("stays under its heading, which was left as it is");
             }
             return qsTr("couldn't be put back");
         }
