@@ -922,3 +922,42 @@ fn an_item_only_moved_in_its_list_is_recorded_and_goes_back_to_its_place() {
     assert_eq!(undo(&db, action).left, []);
     assert_eq!(order(&db), before);
 }
+
+#[test]
+fn only_the_tasks_of_a_moved_heading_that_stays_are_left_with_it() {
+    let db = setting();
+    db.create_project(&Project::new("q", "House", 1.0)).unwrap();
+    db.create_heading(&Heading::new("h2", "p", "Summer", 1.0))
+        .unwrap();
+    db.set_task_home(
+        "p1",
+        &Home::Project {
+            project: "p".into(),
+            heading: Some("h".into()),
+        },
+    )
+    .unwrap();
+    // One action renames heading "h" and the task under it, and moves
+    // another heading, "h2".
+    let action = act(&db, |w, rec| {
+        for id in ["h", "p1", "h2"] {
+            rec.touch(w, id)?;
+        }
+        rec.touch_heading_tasks(w, "h2")?;
+        w.rename_heading("h", "Autumn")?;
+        w.rename_task("p1", "Dig deep")?;
+        w.move_heading_to_project("h2", "q")
+    });
+    // Since: the user renames "h" again, so it is left; it never moved, so
+    // the task under it still goes back.
+    db.rename_heading("h", "Winter").unwrap();
+    let undone = undo(&db, action);
+    let left: Vec<(&str, &Why)> = undone
+        .left
+        .iter()
+        .map(|l| (l.id.as_str(), &l.why))
+        .collect();
+    assert_eq!(left, [("h", &Why::ChangedSince)]);
+    assert_eq!(task(&db, "p1").title, "p1");
+    assert_eq!(db.get_heading("h2").unwrap().unwrap().project_id, "p");
+}
