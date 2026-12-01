@@ -155,7 +155,7 @@ Returns the tasks, projects and areas whose titles match, as Quick Find shows th
 
 **Needs:** Read.
 
-Returns one task, project or area by its ID, with its place. For a task, that is the sidebar views that list it (`lists`), the titles of its project, area and heading, and its checklist. For a project, it is its area's title.
+Returns one task, project or area by its ID, with its place. For a task, that is the sidebar views that list it (`lists`), the titles of its project, area and heading, and its checklist. For a project, it is its area's title. Projects and areas come with their tags.
 
 ### `ListProjects(token s) → aa{sv}` and `ListAreas(token s) → aa{sv}`
 
@@ -182,8 +182,8 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 
 | `op` | Needs | Arguments |
 |---|---|---|
-| `create_task` | Create | `title`; optional `notes`, `when`, `deadline`, `tags` (as, names of existing tags), and `area_id` or `project_id` (with `heading_id`). Without a home it goes to the Inbox. |
-| `create_project` | Create | `title`; optional `notes`, `when`, `deadline`, `area_id` |
+| `create_task` | Create | `title`; optional `notes`, `when`, `deadline`, `reminder`, `repeat`, `tags` (as), `checklist` (as, item titles in order), and `area_id` or `project_id` (with `heading_id`). Without a home it goes to the Inbox. |
+| `create_project` | Create | `title`; optional `notes`, `when`, `deadline`, `tags` (as), `area_id` |
 | `create_heading` | Create | `project_id`, `title` |
 | `add_checklist_item` | Create | `task_id`, `title` |
 | `create_area` | Areas | `title` |
@@ -199,7 +199,13 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 
 **Refs.** A change that creates something may give it a `ref`. A later change in the same batch can then name it as `ref:<name>`, wherever it takes an ID. That makes "a project with its tasks" one batch.
 
-**Dates.** `when` takes what the When field takes: `today`, `evening`, `someday`, `anytime` (no date), a date such as `2026-12-01`, or a phrase such as `tomorrow` or `fri`. `deadline` takes the same days, or `none` to clear it. A numeric date that reads as different days month first and day first (`3/4`) is refused, because a program has no locale to settle it; use `YYYY-MM-DD`.
+**Places.** A new task's area, project or heading, a new project's area and a new heading's project must exist and not be in the Trash, and a heading must be in the project named with it, as for `move`. Otherwise the change is refused with `NotFound`, or `InvalidChange` for a heading of another project.
+
+**Tags.** A new task or project is given the tags named, matched to existing tags whatever their case. A name no tag has yet makes a new tag (#206). `tag` takes only existing tags. A tag made by a batch stays when the batch is undone.
+
+**Dates and times.** `when` takes what the When field takes: `today`, `evening` or `this evening`, `someday`, `anytime` (no date), a date such as `2026-12-01`, or a phrase such as `tomorrow` or `fri`. `deadline` takes the same days, or `none` to clear it. Text the window would refuse is refused with the window's words: `When "fri 9am": Not a date`. A numeric date that reads as different days month first and day first (`3/4`) is also refused, because a program has no locale to settle it; use `YYYY-MM-DD`. `reminder` takes what the reminder field takes, such as `9:30`, `9pm` or `noon` (`reminder "25:00": Not a time`), and dates an undated task today, as in the window.
+
+**Repeats.** `repeat` is a rule as JSON: `every` (1 to 999, default 1), `frequency`, and optionally `after_completion` (default false), `until` (a day, as `deadline` takes it) and `count` (how many times in all, at least 1). `frequency` is one of `{"kind": "daily"}`, `{"kind": "weekly", "days": [1, 4]}` (1 is Monday), `{"kind": "monthly_on_day", "day": 15}` (-1 for the last), `{"kind": "monthly_on_weekday", "nth": 2, "weekday": 2}` (`nth` -1 for the last) or `{"kind": "yearly", "month": 3, "day": 1}`. The rule starts on the task's date, or today for a task with none, as the window's repeat editor does, and is checked as the editor checks it: `repeat: a weekly repeat needs at least one day`. Other keys are refused.
 
 **The Links client** (`matters://` links, #69) never trashes or restores anything and never changes areas, whatever it was allowed.
 
@@ -263,7 +269,11 @@ There is no method to undo over the interface: undoing an agent's action is the 
 - refusal of a missing, unknown or revoked token;
 - retried requests, and request IDs being each client's own;
 - the limits on changes and options;
+- each field of a new task and project, a new tag made once, and dates, times and repeats the window refuses, refused in its words;
+- an unknown or trashed place;
 - dates that read differently by locale;
 - with sync on, a batch is one journal row and the engine agrees with the rows.
+
+`crates/matters-automation/tests/history.rs` checks the record against the tables themselves, and that undoing a batch puts each kind of change back as one step, including everything a batch made: a project, its headings, and tasks with their checklists, tags, reminders and repeats.
 
 In `matters-core`, `tests/views_listing_tests.rs` checks the views `Get` says a task is in against each view's own listing. `tests/batch_tests.rs` covers the batches themselves: one record, all or nothing, the size cap and request IDs.

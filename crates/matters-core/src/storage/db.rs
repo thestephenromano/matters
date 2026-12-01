@@ -697,6 +697,22 @@ impl Database {
         Ok(())
     }
 
+    /// Refuse `home` unless a task can be filed there now: an area or
+    /// project that is not in the Trash, and a heading of that project.
+    fn check_destination(conn: &Connection, home: &Home) -> Result<()> {
+        match home {
+            Home::Inbox => Ok(()),
+            Home::Area(area) => Database::check_live(conn, "areas", trash::LIVE_AREA, "area", area),
+            Home::Project { project, heading } => {
+                Database::check_live(conn, "projects", trash::LIVE_PROJECT, "project", project)?;
+                match heading {
+                    Some(heading) => Database::check_heading(conn, project, heading),
+                    None => Ok(()),
+                }
+            }
+        }
+    }
+
     /// `NotFound` unless heading `heading` exists, `Validation` unless it
     /// belongs to `project`.
     fn check_heading(conn: &Connection, project: &str, heading: &str) -> Result<()> {
@@ -1730,6 +1746,13 @@ impl Writer<'_> {
         })
     }
 
+    /// Refuse `home` unless a task could be moved there now
+    /// ([`Database::set_task_home`]'s check): for a caller that files a new
+    /// item, so a missing or trashed place is refused by name.
+    pub fn check_destination(&self, home: &Home) -> Result<()> {
+        self.with_conn(|conn| Database::check_destination(conn, home))
+    }
+
     /// [`Database::set_task_home`], in this batch.
     pub fn set_task_home(&mut self, id: &str, home: &Home) -> Result<()> {
         self.op(|w| {
@@ -1751,18 +1774,7 @@ impl Writer<'_> {
                         entity: "task",
                         id: id.to_string(),
                     })?;
-                match home {
-                    Home::Inbox => {}
-                    Home::Area(area) => {
-                        Database::check_live(tx, "areas", trash::LIVE_AREA, "area", area)?;
-                    }
-                    Home::Project { project, heading } => {
-                        Database::check_live(tx, "projects", trash::LIVE_PROJECT, "project", project)?;
-                        if let Some(heading) = heading {
-                            Database::check_heading(tx, project, heading)?;
-                        }
-                    }
-                }
+                Database::check_destination(tx, home)?;
                 if Home::of(&task).ok().as_ref() == Some(home) {
                     return Ok(None);
                 }

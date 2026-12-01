@@ -467,3 +467,247 @@ fn with_sync_on_a_batch_is_one_record_the_engine_agrees_with() {
     assert_eq!(rows(), journal + 1);
     f.db.verify_rows_match_engine().unwrap();
 }
+
+#[test]
+fn a_new_task_takes_every_field_and_new_tags_are_made() {
+    let f = fixture();
+    let rule = r#"{"every": 2, "frequency": {"kind": "weekly", "days": [1, 4]}, "count": 5}"#;
+    let made = f
+        .apply(vec![
+            with(
+                with(
+                    dict(&[
+                        ("op", "create_task"),
+                        ("title", "Water the plants"),
+                        ("notes", "The ferns first"),
+                        ("when", "this evening"),
+                        ("deadline", "dec 1"),
+                        ("reminder", "9:30pm"),
+                        ("repeat", rule),
+                    ]),
+                    "tags",
+                    strings(&["Errand", "Garden", "garden"]),
+                ),
+                "checklist",
+                strings(&["Ferns", "Cactus"]),
+            ),
+            dict(&[
+                ("op", "create_task"),
+                ("title", "Call Sam"),
+                ("reminder", "noon"),
+            ]),
+        ])
+        .unwrap();
+
+    let task = f.get(&id_of(&made, 0));
+    assert_eq!(task.notes.as_deref(), Some("The ferns first"));
+    assert_eq!(task.start_date.as_deref(), Some("2026-11-22"));
+    assert_eq!(task.evening, Some(true));
+    assert_eq!(task.deadline.as_deref(), Some("2026-12-01"));
+    assert_eq!(task.reminder.as_deref(), Some("21:30"));
+    assert_eq!(task.repeats, Some(true));
+    assert_eq!(
+        task.tags.as_deref(),
+        Some(&["errand".to_owned(), "Garden".to_owned()][..])
+    );
+    assert_eq!(
+        task.checklist.as_deref(),
+        Some(&[("Ferns".to_owned(), false), ("Cactus".to_owned(), false)][..])
+    );
+    let rule = f.db.get_task(&task.id).unwrap().unwrap().repeat.unwrap();
+    assert_eq!(rule.every, 2);
+    assert_eq!(rule.start, TODAY);
+    assert_eq!(rule.left, Some(4));
+    let tags: Vec<String> =
+        f.db.list_tags()
+            .unwrap()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+    assert_eq!(tags, ["errand", "Garden"], "one new tag, made once");
+
+    // A reminder dates an undated task today, as in the window.
+    let call = f.get(&id_of(&made, 1));
+    assert_eq!(call.start_date.as_deref(), Some("2026-11-22"));
+    assert_eq!(call.reminder.as_deref(), Some("12:00"));
+    assert_eq!(f.changes(), 1, "one batch");
+}
+
+#[test]
+fn a_new_project_takes_tags_and_its_headings_by_ref() {
+    let f = fixture();
+    let made = f
+        .apply(vec![
+            with(
+                dict(&[
+                    ("op", "create_project"),
+                    ("title", "Garden"),
+                    ("when", "someday"),
+                    ("ref", "p"),
+                ]),
+                "tags",
+                strings(&["Outdoors"]),
+            ),
+            dict(&[
+                ("op", "create_heading"),
+                ("project_id", "ref:p"),
+                ("title", "Spring"),
+            ]),
+            dict(&[
+                ("op", "create_heading"),
+                ("project_id", "ref:p"),
+                ("title", "Autumn"),
+            ]),
+        ])
+        .unwrap();
+    let project = f.get(&id_of(&made, 0));
+    assert_eq!(project.someday, Some(true));
+    assert_eq!(project.tags.as_deref(), Some(&["Outdoors".to_owned()][..]));
+    let headings: Vec<String> =
+        f.db.list_headings_for_project(&project.id)
+            .unwrap()
+            .into_iter()
+            .map(|h| h.title)
+            .collect();
+    assert_eq!(headings, ["Spring", "Autumn"]);
+    assert_ne!(id_of(&made, 1), id_of(&made, 2));
+}
+
+#[test]
+fn typed_fields_the_window_refuses_are_refused_in_its_words() {
+    let f = fixture();
+    let before = f.everything();
+    let tags = f.db.list_tags().unwrap();
+    let task = |key: &str, text: &str| {
+        let made = f.apply(vec![
+            with(
+                dict(&[("op", "create_task"), ("title", "x")]),
+                "tags",
+                strings(&["Brand new"]),
+            ),
+            dict(&[("op", "create_task"), ("title", "y"), (key, text)]),
+        ]);
+        named(error(made), "InvalidChange")
+    };
+    for (key, text, says) in [
+        ("when", "someday soon", "When \"someday soon\": Not a date"),
+        ("when", "yesterday", "Not a date"),
+        ("when", "fri 9am", "Not a date"),
+        (
+            "deadline",
+            "this evening",
+            "deadline \"this evening\": Not a date",
+        ),
+        ("reminder", "25:00", "reminder \"25:00\": Not a time"),
+        ("reminder", "tomorrow", "Not a time"),
+        (
+            "repeat",
+            r#"{"frequency": {"kind": "weekly", "days": []}}"#,
+            "repeat: a weekly repeat needs at least one day",
+        ),
+        (
+            "repeat",
+            r#"{"every": 0, "frequency": {"kind": "daily"}}"#,
+            "repeat: repeats every 1 to 999",
+        ),
+        (
+            "repeat",
+            r#"{"frequency": {"kind": "daily"}, "count": 0}"#,
+            "at least 1",
+        ),
+        (
+            "repeat",
+            r#"{"frequency": {"kind": "daily"}, "until": "3/4"}"#,
+            "YYYY-MM-DD",
+        ),
+        (
+            "repeat",
+            r#"{"frequency": {"kind": "hourly"}}"#,
+            "is not a repeat rule",
+        ),
+        (
+            "repeat",
+            r#"{"frequency": {"kind": "daily"}, "start": "2026-12-01"}"#,
+            "is not a repeat rule",
+        ),
+    ] {
+        let message = task(key, text);
+        assert!(message.contains(says), "{key} {text:?}: {message}");
+        assert!(message.contains("change 1"), "{message}");
+    }
+    assert_eq!(f.everything(), before);
+    assert_eq!(
+        f.db.list_tags().unwrap(),
+        tags,
+        "no tag made by a refused batch"
+    );
+}
+
+#[test]
+fn an_unknown_or_trashed_place_is_refused_by_name() {
+    let f = fixture();
+    let made = f
+        .apply(vec![
+            dict(&[("op", "create_project"), ("title", "One"), ("ref", "p")]),
+            dict(&[("op", "create_project"), ("title", "Two"), ("ref", "q")]),
+            dict(&[
+                ("op", "create_heading"),
+                ("project_id", "ref:q"),
+                ("title", "H"),
+            ]),
+            dict(&[("op", "create_area"), ("title", "Old"), ("ref", "a")]),
+            dict(&[("op", "trash"), ("id", "ref:a")]),
+        ])
+        .unwrap();
+    let (one, heading, old) = (id_of(&made, 0), id_of(&made, 2), id_of(&made, 3));
+    let before = f.everything();
+    let missing = uuid(99);
+    let refused =
+        |change: Vec<(&str, &str)>| -> (String, String) { error(f.apply(vec![dict(&change)])) };
+    let task = |place: &[(&'static str, &str)]| {
+        let mut change = vec![("op", "create_task"), ("title", "x")];
+        change.extend(place.iter().copied());
+        refused(change)
+    };
+    for (place, error, names) in [
+        (task(&[("area_id", &missing)]), "NotFound", missing.as_str()),
+        (task(&[("area_id", &old)]), "NotFound", old.as_str()),
+        (
+            task(&[("project_id", &missing)]),
+            "NotFound",
+            missing.as_str(),
+        ),
+        (
+            task(&[("project_id", &one), ("heading_id", &missing)]),
+            "NotFound",
+            missing.as_str(),
+        ),
+        (
+            task(&[("project_id", &one), ("heading_id", &heading)]),
+            "InvalidChange",
+            heading.as_str(),
+        ),
+        (
+            refused(vec![
+                ("op", "create_project"),
+                ("title", "x"),
+                ("area_id", &missing),
+            ]),
+            "NotFound",
+            missing.as_str(),
+        ),
+        (
+            refused(vec![
+                ("op", "create_heading"),
+                ("title", "x"),
+                ("project_id", &missing),
+            ]),
+            "NotFound",
+            missing.as_str(),
+        ),
+    ] {
+        let message = named(place, error);
+        assert!(message.contains(names), "{message}");
+    }
+    assert_eq!(f.everything(), before);
+}

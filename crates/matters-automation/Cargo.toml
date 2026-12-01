@@ -14,6 +14,7 @@ matters-core = { path = "../matters-core" }
 # over a socket pair, which the tests use instead of a bus daemon.
 zbus = { version = "6.4", features = ["p2p"] }
 serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 jiff = "0.2"
 # Client tokens: 32 bytes from the operating system's generator, kept only
 # as their SHA-256 verifier (both already compiled in).

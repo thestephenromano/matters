@@ -40,79 +40,7 @@ impl Database {
     /// rule gives it up. The rule starts on the task's date; a task with no
     /// date, or deferred to Someday, is scheduled for `today`.
     pub fn set_task_repeat(&self, id: &str, rule: Option<RepeatRule>, today: Date) -> Result<()> {
-        if let Some(rule) = &rule {
-            rule.check().map_err(MattersError::Validation)?;
-        }
-        let now = crate::clock::now_millis();
-        self.write(
-            now,
-            |tx| {
-                let task = live_task(tx, id)?;
-                let Some(mut rule) = rule else {
-                    tx.execute(
-                        "UPDATE tasks SET repeat_rule = NULL, updated_at = ?2 WHERE id = ?1",
-                        params![id, now],
-                    )?;
-                    return Ok((false, Vec::new()));
-                };
-                let dated = task.start_date.filter(|_| !task.is_someday);
-                let date = dated.unwrap_or(today);
-                rule.start = date;
-                let series = task.series.clone().unwrap_or_else(|| id.to_string());
-                let others = ids(
-                    tx,
-                    "SELECT id FROM tasks
-                     WHERE repeat_series = ?1 AND id != ?2 AND repeat_rule IS NOT NULL",
-                    params![series, id],
-                )?;
-                tx.execute(
-                    "UPDATE tasks SET repeat_rule = NULL WHERE repeat_series = ?1 AND id != ?2",
-                    params![series, id],
-                )?;
-                tx.execute(
-                    "UPDATE tasks SET repeat_rule = ?2, repeat_series = ?3,
-                         repeat_date = COALESCE(repeat_date, ?4),
-                         start_date = ?4, is_someday = 0,
-                         time_of_day = CASE WHEN ?5 THEN time_of_day END, updated_at = ?6
-                     WHERE id = ?1",
-                    params![
-                        id,
-                        stored_rule(Some(&rule)),
-                        series,
-                        date.to_string(),
-                        dated.is_some(),
-                        now
-                    ],
-                )?;
-                Ok((dated.is_none(), others))
-            },
-            |tx, (rescheduled, others)| {
-                let task = live_task(tx, id)?;
-                let mut commands = Vec::new();
-                for other in others {
-                    commands.push(Command::SetRepeat {
-                        id: other.clone(),
-                        rule: None,
-                    });
-                }
-                if *rescheduled {
-                    commands.extend(super::sync::rescheduled(tx, id)?);
-                }
-                if let (Some(series), Some(date)) = (&task.series, task.occurrence) {
-                    commands.push(Command::SetOccurrence {
-                        id: id.into(),
-                        series: series.clone(),
-                        date,
-                    });
-                }
-                commands.push(Command::SetRepeat {
-                    id: id.into(),
-                    rule: task.repeat,
-                });
-                Ok(commands)
-            },
-        )
-        .map(|_| ())
+        self.batch(|w| w.set_task_repeat(id, rule, today))
     }
 
     /// Create the occurrences of fixed-schedule series due by `today`: for
@@ -186,6 +114,90 @@ impl Database {
 }
 
 impl Writer<'_> {
+    /// [`Database::set_task_repeat`], in this batch.
+    pub fn set_task_repeat(
+        &mut self,
+        id: &str,
+        rule: Option<RepeatRule>,
+        today: Date,
+    ) -> Result<()> {
+        self.op(|w| {
+            if let Some(rule) = &rule {
+                rule.check().map_err(MattersError::Validation)?;
+            }
+            let now = crate::clock::now_millis();
+            w.write(
+                now,
+                |tx| {
+                    let task = live_task(tx, id)?;
+                    let Some(mut rule) = rule else {
+                        tx.execute(
+                            "UPDATE tasks SET repeat_rule = NULL, updated_at = ?2 WHERE id = ?1",
+                            params![id, now],
+                        )?;
+                        return Ok((false, Vec::new()));
+                    };
+                    let dated = task.start_date.filter(|_| !task.is_someday);
+                    let date = dated.unwrap_or(today);
+                    rule.start = date;
+                    let series = task.series.clone().unwrap_or_else(|| id.to_string());
+                    let others = ids(
+                        tx,
+                        "SELECT id FROM tasks
+                     WHERE repeat_series = ?1 AND id != ?2 AND repeat_rule IS NOT NULL",
+                        params![series, id],
+                    )?;
+                    tx.execute(
+                        "UPDATE tasks SET repeat_rule = NULL WHERE repeat_series = ?1 AND id != ?2",
+                        params![series, id],
+                    )?;
+                    tx.execute(
+                        "UPDATE tasks SET repeat_rule = ?2, repeat_series = ?3,
+                         repeat_date = COALESCE(repeat_date, ?4),
+                         start_date = ?4, is_someday = 0,
+                         time_of_day = CASE WHEN ?5 THEN time_of_day END, updated_at = ?6
+                     WHERE id = ?1",
+                        params![
+                            id,
+                            stored_rule(Some(&rule)),
+                            series,
+                            date.to_string(),
+                            dated.is_some(),
+                            now
+                        ],
+                    )?;
+                    Ok((dated.is_none(), others))
+                },
+                |tx, (rescheduled, others)| {
+                    let task = live_task(tx, id)?;
+                    let mut commands = Vec::new();
+                    for other in others {
+                        commands.push(Command::SetRepeat {
+                            id: other.clone(),
+                            rule: None,
+                        });
+                    }
+                    if *rescheduled {
+                        commands.extend(super::sync::rescheduled(tx, id)?);
+                    }
+                    if let (Some(series), Some(date)) = (&task.series, task.occurrence) {
+                        commands.push(Command::SetOccurrence {
+                            id: id.into(),
+                            series: series.clone(),
+                            date,
+                        });
+                    }
+                    commands.push(Command::SetRepeat {
+                        id: id.into(),
+                        rule: task.repeat,
+                    });
+                    Ok(commands)
+                },
+            )
+            .map(|_| ())
+        })
+    }
+
     /// [`Database::complete_task_on`], in this batch.
     pub fn complete_task_on(&mut self, id: &str, today: Date) -> Result<()> {
         self.op(|w| {

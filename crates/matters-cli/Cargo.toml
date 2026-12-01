@@ -31,3 +31,5 @@ rmcp = { version = "=3.12.0", default-features = false, features = ["client", "t
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }
 jiff = "0.2"
 tempfile = "3.13"
+# Reading the test instance's tables, as the oracle for what was added.
+rusqlite = "=0.43.0"

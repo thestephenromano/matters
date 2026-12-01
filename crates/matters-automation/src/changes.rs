@@ -8,10 +8,14 @@
 use std::collections::{BTreeMap, HashMap};
 
 use jiff::civil::Date;
+use jiff::civil::Time;
+use matters_core::reminders::parse_typed_time;
+use matters_core::repeat::{Frequency, RepeatRule};
 use matters_core::{
-    Area, ChecklistItem, DateOrder, Heading, Home, Outcome, Project, Schedule, Tagged, Task, View,
-    Writer,
+    Area, ChecklistItem, DateOrder, Heading, Home, Outcome, Project, Schedule, Tag, Tagged, Task,
+    View, Writer,
 };
+use serde::Deserialize;
 use zbus::OwnedVariant;
 
 use matters_core::history::Recorder;
@@ -63,6 +67,9 @@ pub(crate) enum Op {
         deadline: Option<String>,
         home: Destination,
         tags: Vec<String>,
+        reminder: Option<String>,
+        repeat: Option<String>,
+        checklist: Vec<String>,
     },
     CreateProject {
         title: String,
@@ -70,6 +77,7 @@ pub(crate) enum Op {
         when: Option<String>,
         deadline: Option<String>,
         area: Option<Target>,
+        tags: Vec<String>,
     },
     CreateHeading {
         project: Target,
@@ -256,6 +264,9 @@ impl Change {
                     deadline: f.string("deadline")?,
                     home,
                     tags: f.strings("tags")?,
+                    reminder: f.string("reminder")?,
+                    repeat: f.string("repeat")?,
+                    checklist: f.strings("checklist")?,
                 }
             }
             "create_project" => Op::CreateProject {
@@ -264,6 +275,7 @@ impl Change {
                 when: f.string("when")?,
                 deadline: f.string("deadline")?,
                 area: f.target("area_id")?,
+                tags: f.strings("tags")?,
             },
             "create_heading" => Op::CreateHeading {
                 project: f.required_target("project_id")?,
@@ -384,8 +396,38 @@ fn typed<T: PartialEq>(
             "{what} {text:?} reads differently month first and day first; use YYYY-MM-DD"
         ))),
         (Some(a), _) | (None, Some(a)) => Ok(a),
-        (None, None) => Err(invalid(format!("{what} {text:?} is not one Matters reads"))),
+        (None, None) => Err(invalid(format!("{what} {text:?}: {}", refused_as(what)))),
     }
+}
+
+/// What the window says of a typed `what` it cannot read.
+fn refused_as(what: &str) -> &'static str {
+    match what {
+        "reminder" => "Not a time",
+        _ => "Not a date",
+    }
+}
+
+/// A repeat rule as `create_task` takes it: [`RepeatRule`] without the
+/// parts Matters sets itself. The rule starts on the task's date (today
+/// for a task with none); `until` is a typed day, and `count` the number
+/// of occurrences in all, as the window's repeat editor has them.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RepeatInput {
+    #[serde(default = "one")]
+    every: u16,
+    frequency: Frequency,
+    #[serde(default)]
+    after_completion: bool,
+    #[serde(default)]
+    until: Option<String>,
+    #[serde(default)]
+    count: Option<u32>,
+}
+
+fn one() -> u16 {
+    1
 }
 
 impl Run {
@@ -418,6 +460,43 @@ impl Run {
             })
             .map(Some),
         }
+    }
+
+    /// A typed reminder time.
+    fn reminder(&self, text: &str) -> Result<Time> {
+        parse_typed_time(text)
+            .ok_or_else(|| invalid(format!("reminder {text:?}: {}", refused_as("reminder"))))
+    }
+
+    /// A repeat rule given as JSON ([`RepeatInput`]), checked as the
+    /// window checks one.
+    fn repeat(&self, json: &str) -> Result<RepeatRule> {
+        let input: RepeatInput = serde_json::from_str(json)
+            .map_err(|e| invalid(format!("\"repeat\" is not a repeat rule: {e}")))?;
+        let until = input
+            .until
+            .as_deref()
+            .map(|text| self.deadline(text))
+            .transpose()?
+            .flatten();
+        let left = match input.count {
+            None => None,
+            Some(0) => return Err(invalid("a repeat's \"count\" is at least 1".into())),
+            Some(count) => Some(count - 1),
+        };
+        let rule = RepeatRule {
+            every: input.every,
+            frequency: input.frequency,
+            after_completion: input.after_completion,
+            // Set from the task's date when the rule is given to it.
+            start: self.today,
+            until,
+            left,
+            paused: false,
+        };
+        rule.check()
+            .map_err(|why| invalid(format!("repeat: {why}")))?;
+        Ok(rule)
     }
 
     fn home(&self, to: &Destination) -> Result<Home> {
@@ -453,9 +532,30 @@ impl Run {
     fn tag_id(&self, w: &Writer<'_>, name: &str) -> Result<String> {
         w.query().tag_named(name)?.map(|t| t.id).ok_or_else(|| {
             invalid(format!(
-                "there is no tag {name:?}; tags are made in Matters"
+                "there is no tag {name:?}; `tag` takes an existing tag; a new task or project can make one"
             ))
         })
+    }
+
+    /// Give `item`, just made, the tags named: each once, whatever its
+    /// case, and any that does not exist yet made first (#206).
+    fn tag_new(&self, w: &mut Writer<'_>, item: Tagged<'_>, names: &[String]) -> Result<()> {
+        let mut given = Vec::new();
+        for name in names {
+            let id = match w.query().tag_named(name)? {
+                Some(tag) => tag.id,
+                None => {
+                    let mut tag = Tag::new(new_id(), name.as_str(), None);
+                    w.add_tag(&mut tag)?;
+                    tag.id
+                }
+            };
+            if !given.contains(&id) {
+                w.add_tag_to(item, &id)?;
+                given.push(id);
+            }
+        }
+        Ok(())
     }
 
     /// Remember in `record` each item `change` may change, before it is
@@ -490,8 +590,10 @@ impl Run {
         Ok(record.touch(w, &self.id(target)?)?)
     }
 
-    /// Make one change in batch `w`. Returns the ID of what it created.
-    pub fn apply(&mut self, w: &mut Writer<'_>, change: &Change) -> Result<Option<String>> {
+    /// Make one change in batch `w`. Returns the ID of what it created,
+    /// with the IDs of anything made inside it (a new task's checklist).
+    pub fn apply(&mut self, w: &mut Writer<'_>, change: &Change) -> Result<Created> {
+        let mut inside = Vec::new();
         let created = match &change.op {
             Op::CreateTask {
                 title,
@@ -500,21 +602,46 @@ impl Run {
                 deadline,
                 home,
                 tags,
+                reminder,
+                repeat,
+                checklist,
             } => {
+                // Everything typed is read before anything is made.
+                let when = when.as_deref().map(|w| self.when(w)).transpose()?;
+                let deadline = deadline.as_deref().map(|d| self.deadline(d)).transpose()?;
+                let reminder = reminder.as_deref().map(|r| self.reminder(r)).transpose()?;
+                let repeat = repeat.as_deref().map(|r| self.repeat(r)).transpose()?;
                 let id = new_id();
                 let mut task = Task::new(&id, title.as_str(), 0.0);
-                self.home(home)?.apply(&mut task);
+                let home = self.home(home)?;
+                w.check_destination(&home)?;
+                home.apply(&mut task);
                 task.notes = notes.clone().unwrap_or_default();
                 w.add_task(&mut task)?;
-                if let Some(when) = when {
-                    w.set_task_schedule(&id, &self.when(when)?, self.today)?;
+                if let Some(when) = &when {
+                    w.set_task_schedule(&id, when, self.today)?;
                 }
                 if let Some(deadline) = deadline {
-                    w.set_task_deadline(&id, self.deadline(deadline)?)?;
+                    w.set_task_deadline(&id, deadline)?;
                 }
-                for tag in tags {
-                    let tag = self.tag_id(w, tag)?;
-                    w.add_tag_to(Tagged::Task(&id), &tag)?;
+                // A repeat starts on the task's date, and a reminder dates
+                // an undated task today, as in the window.
+                if let Some(rule) = repeat {
+                    w.set_task_repeat(&id, Some(rule), self.today)?;
+                }
+                if let Some(time) = reminder {
+                    w.remind_task_at(&id, time, self.today)?;
+                }
+                self.tag_new(w, Tagged::Task(&id), tags)?;
+                for (i, title) in checklist.iter().enumerate() {
+                    let item = new_id();
+                    w.add_checklist_item(&mut ChecklistItem::new(
+                        &item,
+                        id.as_str(),
+                        title.as_str(),
+                        i as f64,
+                    ))?;
+                    inside.push(item);
                 }
                 Some(id)
             }
@@ -524,10 +651,14 @@ impl Run {
                 when,
                 deadline,
                 area,
+                tags,
             } => {
                 let id = new_id();
                 let mut project = Project::new(&id, title.as_str(), 0.0);
                 project.area_id = area.as_ref().map(|a| self.id(a)).transpose()?;
+                if let Some(area) = &project.area_id {
+                    w.check_destination(&Home::Area(area.clone()))?;
+                }
                 project.notes = notes.clone().unwrap_or_default();
                 w.add_project(&mut project)?;
                 if let Some(when) = when {
@@ -536,16 +667,17 @@ impl Run {
                 if let Some(deadline) = deadline {
                     w.set_project_deadline(&id, self.deadline(deadline)?)?;
                 }
+                self.tag_new(w, Tagged::Project(&id), tags)?;
                 Some(id)
             }
             Op::CreateHeading { project, title } => {
                 let id = new_id();
-                w.add_heading(&mut Heading::new(
-                    &id,
-                    self.id(project)?,
-                    title.as_str(),
-                    0.0,
-                ))?;
+                let project = self.id(project)?;
+                w.check_destination(&Home::Project {
+                    project: project.clone(),
+                    heading: None,
+                })?;
+                w.add_heading(&mut Heading::new(&id, project, title.as_str(), 0.0))?;
                 Some(id)
             }
             Op::AddChecklistItem { task, title } => {
@@ -725,8 +857,20 @@ impl Run {
                 return Err(invalid(format!("ref {name:?} is given twice")));
             }
         }
-        Ok(created)
+        Ok(Created {
+            id: created,
+            inside,
+        })
     }
+}
+
+/// What one change created.
+#[derive(Debug, Default)]
+pub(crate) struct Created {
+    /// The item the change made, returned to the caller.
+    pub id: Option<String>,
+    /// Items made inside it, recorded so undo takes them too.
+    pub inside: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

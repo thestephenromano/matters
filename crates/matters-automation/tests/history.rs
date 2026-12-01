@@ -510,3 +510,51 @@ fn with_sync_on_undo_is_one_record_the_engine_agrees_with() {
     assert!(f.db.get_task(&three).unwrap().unwrap().title == "Call");
     let _ = Tagged::Task("");
 }
+
+#[test]
+fn everything_one_batch_made_is_undone_in_one_step() {
+    let f = fixture();
+    undoes(
+        &f,
+        vec![
+            with(
+                dict(&[("op", "create_project"), ("title", "Garden"), ("ref", "p")]),
+                "tags",
+                strings(&["Outdoors"]),
+            ),
+            dict(&[
+                ("op", "create_heading"),
+                ("project_id", "ref:p"),
+                ("title", "Spring"),
+                ("ref", "h"),
+            ]),
+            with(
+                with(
+                    dict(&[
+                        ("op", "create_task"),
+                        ("title", "Water"),
+                        ("project_id", "ref:p"),
+                        ("heading_id", "ref:h"),
+                        ("reminder", "9am"),
+                        ("repeat", r#"{"frequency": {"kind": "daily"}}"#),
+                    ]),
+                    "checklist",
+                    strings(&["Ferns", "Cactus"]),
+                ),
+                "tags",
+                strings(&["errand", "Weekly"]),
+            ),
+            dict(&[
+                ("op", "create_task"),
+                ("title", "Seeds"),
+                ("when", "tomorrow"),
+            ]),
+        ],
+    );
+    let action = f.db.outside_action(f.last_action()).unwrap().unwrap();
+    assert_eq!(
+        action.items.len(),
+        6,
+        "project, heading, two tasks, two checklist items"
+    );
+}
