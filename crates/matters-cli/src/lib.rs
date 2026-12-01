@@ -3,5 +3,6 @@
 //! database, and the app checks each call's token and permissions.
 
 pub mod bus;
+pub mod create;
 pub mod mcp;
 pub mod output;

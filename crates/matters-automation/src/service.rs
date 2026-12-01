@@ -6,7 +6,7 @@ use std::sync::Arc;
 use jiff::civil::Date;
 use matters_core::calendar::Event;
 use matters_core::history::Recorder;
-use matters_core::{Database, ListRow, MattersError, QueryEngine, Task, View};
+use matters_core::{Database, ListRow, MattersError, QueryEngine, Tagged, Task, View};
 use zbus::interface;
 use zbus::OwnedVariant;
 
@@ -336,14 +336,22 @@ impl Automation {
             let item = self.tasks(&q, &[(None, &t)])?.remove(0);
             return self.placed(&q, item, &t);
         }
+        let tags = |item| -> Result<Option<Vec<String>>> {
+            let names: Vec<String> = self.db.tags_of(item)?.into_iter().map(|t| t.name).collect();
+            Ok((!names.is_empty()).then_some(names))
+        };
         if let Some(p) = self.db.get_project(id)? {
             return Ok(Item {
                 area_title: self.area_title(&q, p.area_id.as_deref())?,
+                tags: tags(Tagged::Project(&p.id))?,
                 ..items::project(&p)
             });
         }
         if let Some(a) = self.db.get_area(id)? {
-            return Ok(items::area(&a));
+            return Ok(Item {
+                tags: tags(Tagged::Area(&a.id))?,
+                ..items::area(&a)
+            });
         }
         Err(not_found(id))
     }
@@ -499,10 +507,10 @@ impl Automation {
                         .touch(w, &mut record, change)
                         .map_err(|e| keep(e.in_change(i)))?;
                     let made = state.apply(w, change).map_err(|e| keep(e.in_change(i)))?;
-                    if let Some(id) = &made {
+                    for id in made.id.iter().chain(&made.inside) {
                         record.created(id);
                     }
-                    created.push(made);
+                    created.push(made.id);
                 }
                 *action = record.store(w, &client.id, &client.name)?;
                 Ok(created)

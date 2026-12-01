@@ -380,7 +380,7 @@ async fn direct(world: &World) -> Automation1Proxy<'static> {
 // The tests.
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_tools_only_read_and_describe_their_results() {
+async fn the_tools_say_whether_they_read_or_add_and_describe_their_results() {
     let world = world();
     let client = client(&world, Some(&world.reader)).await;
     let info = client.peer_info().unwrap();
@@ -392,11 +392,24 @@ async fn the_tools_only_read_and_describe_their_results() {
     let tools = client.list_all_tools().await.unwrap();
     let mut names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
     names.sort();
-    assert_eq!(names, ["find", "get", "show_view"]);
+    assert_eq!(
+        names,
+        [
+            "add_heading",
+            "add_project",
+            "add_task",
+            "find",
+            "get",
+            "show_view"
+        ]
+    );
     for tool in &tools {
         let hints = tool.annotations.as_ref().unwrap();
-        assert_eq!(hints.read_only_hint, Some(true), "{}", tool.name);
+        let adds = tool.name.starts_with("add_");
+        assert_eq!(hints.read_only_hint, Some(!adds), "{}", tool.name);
         assert_eq!(hints.destructive_hint, Some(false), "{}", tool.name);
+        assert_eq!(hints.idempotent_hint, Some(!adds), "{}", tool.name);
+        assert_eq!(hints.open_world_hint, Some(false), "{}", tool.name);
         assert!(tool.output_schema.is_some(), "{}", tool.name);
     }
     client.cancel().await.unwrap();
@@ -700,4 +713,293 @@ fn initialize(world: &World, asked: &str) -> String {
         .as_str()
         .unwrap()
         .to_owned()
+}
+
+// ---------------------------------------------------------------------
+// Adding (#206).
+
+/// Everything that the record of outside actions does not cover: each
+/// task's, project's and heading's ID and title, and every tag's name.
+fn contents(db: &Database) -> Vec<String> {
+    db.with_conn(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT id || ' ' || title || ' ' || (trashed_at IS NULL) FROM tasks
+             UNION ALL SELECT id || ' ' || title || ' ' || (trashed_at IS NULL) FROM projects
+             UNION ALL SELECT id || ' ' || title FROM headings
+             UNION ALL SELECT 'tag ' || name FROM tags
+             ORDER BY 1",
+        )?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    })
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn add_task_files_tasks_with_every_field_and_they_undo_as_one_step() {
+    let world = world();
+    let client = client(&world, Some(&world.writer)).await;
+    let added = read(
+        &client,
+        "add_task",
+        json!({ "tasks": [
+            {
+                "title": "Water the plants",
+                "notes": "The ferns first",
+                "when": "this evening",
+                "deadline": "dec 4",
+                "reminder": "9:30pm",
+                "tags": ["Errand", "Garden"],
+                "checklist": ["Ferns", "Cactus"],
+                "repeat": {
+                    "every": 2,
+                    "frequency": { "kind": "weekly", "days": [1, 4] },
+                    "until": "2027-06-30"
+                }
+            },
+            { "title": "Oil the gate", "area_id": "area-1", "when": "someday" },
+            {
+                "title": "Label the boxes",
+                "project_id": "project-1",
+                "heading_id": "heading-1",
+                "when": "2026-12-02"
+            }
+        ] }),
+    )
+    .await;
+    client.cancel().await.unwrap();
+    let ids: Vec<String> = added["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids.len(), 3);
+
+    let db = Database::open(&world.db).unwrap();
+    let water = db.get_task(&ids[0]).unwrap().unwrap();
+    assert_eq!(water.title, "Water the plants");
+    assert_eq!(water.notes, "The ferns first");
+    assert!(water.area_id.is_none() && water.project_id.is_none());
+    assert_eq!(water.start_date, Some(TODAY));
+    assert_eq!(water.time_of_day.as_deref(), Some("evening"));
+    assert_eq!(water.deadline, Some(date(2026, 12, 4)));
+    assert_eq!(water.reminder, Some(jiff::civil::time(21, 30, 0, 0)));
+    let rule = water.repeat.unwrap();
+    assert_eq!(rule.every, 2);
+    assert_eq!(rule.until, Some(date(2027, 6, 30)));
+    let tags: Vec<String> = db
+        .tags_of(Tagged::Task(&ids[0]))
+        .unwrap()
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
+    assert_eq!(tags, ["errand", "Garden"], "an existing tag and a new one");
+    let checklist: Vec<String> = db
+        .list_checklist_items(&ids[0])
+        .unwrap()
+        .into_iter()
+        .map(|c| c.title)
+        .collect();
+    assert_eq!(checklist, ["Ferns", "Cactus"]);
+    let gate = db.get_task(&ids[1]).unwrap().unwrap();
+    assert_eq!(gate.area_id.as_deref(), Some("area-1"));
+    assert!(gate.is_someday);
+    let label = db.get_task(&ids[2]).unwrap().unwrap();
+    assert_eq!(label.project_id.as_deref(), Some("project-1"));
+    assert_eq!(label.heading_id.as_deref(), Some("heading-1"));
+    assert_eq!(label.start_date, Some(date(2026, 12, 2)));
+
+    // One batch, recorded as one action of this client's: undone in one
+    // step, everything it made goes.
+    assert_eq!(world.log.count("changed"), 1);
+    let actions = db.outside_actions().unwrap();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0].client_name, "Writer");
+    assert_eq!(
+        actions[0].items.len(),
+        5,
+        "three tasks, two checklist items"
+    );
+    let undone = db.undo_outside_action(actions[0].id, TODAY).unwrap();
+    assert_eq!(undone.left, []);
+    for id in &ids {
+        assert!(db.get_task(id).unwrap().unwrap().trashed_at.is_some());
+    }
+    assert!(db.list_checklist_items(&ids[0]).unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn add_project_and_add_heading_make_projects_with_their_headings() {
+    let world = world();
+    let client = client(&world, Some(&world.writer)).await;
+    let added = read(
+        &client,
+        "add_project",
+        json!({ "projects": [
+            {
+                "title": "Garden",
+                "area_id": "area-1",
+                "notes": "Before spring",
+                "when": "someday",
+                "deadline": "2027-03-01",
+                "tags": ["Outdoors"],
+                "headings": ["Beds", "Paths"]
+            },
+            { "title": "Taxes" }
+        ] }),
+    )
+    .await;
+    let projects = added["projects"].as_array().unwrap();
+    assert_eq!(projects.len(), 2);
+    let garden = projects[0]["id"].as_str().unwrap();
+    let heading_ids = projects[0]["heading_ids"].as_array().unwrap();
+    assert_eq!(heading_ids.len(), 2);
+    assert_eq!(projects[1]["heading_ids"], json!([]));
+
+    let headed = read(
+        &client,
+        "add_heading",
+        json!({ "headings": [
+            { "project_id": "project-1", "title": "Unpacking" },
+            { "project_id": garden, "title": "Shed" }
+        ] }),
+    )
+    .await;
+    assert_eq!(headed["ids"].as_array().unwrap().len(), 2);
+    client.cancel().await.unwrap();
+
+    let db = Database::open(&world.db).unwrap();
+    let project = db.get_project(garden).unwrap().unwrap();
+    assert_eq!(project.area_id.as_deref(), Some("area-1"));
+    assert_eq!(project.notes, "Before spring");
+    assert!(project.is_someday);
+    assert_eq!(project.deadline, Some(date(2027, 3, 1)));
+    let tags: Vec<String> = db
+        .tags_of(Tagged::Project(garden))
+        .unwrap()
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
+    assert_eq!(tags, ["Outdoors"]);
+    let headings = |project: &str| -> Vec<(String, String)> {
+        db.list_headings_for_project(project)
+            .unwrap()
+            .into_iter()
+            .map(|h| (h.id, h.title))
+            .collect()
+    };
+    let garden_headings = headings(garden);
+    let titles: Vec<&str> = garden_headings.iter().map(|h| h.1.as_str()).collect();
+    assert_eq!(titles, ["Beds", "Paths", "Shed"]);
+    assert_eq!(garden_headings[0].0, heading_ids[0].as_str().unwrap());
+    let titles: Vec<String> = headings("project-1").into_iter().map(|h| h.1).collect();
+    assert_eq!(titles, ["Packing", "Unpacking"]);
+    // Two calls, two actions, each undone as one step.
+    assert_eq!(db.outside_actions().unwrap().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_item_adds_nothing_of_its_call_and_says_why() {
+    let world = world();
+    let before = contents(&Database::open(&world.db).unwrap());
+    let client = client(&world, Some(&world.writer)).await;
+    let good = json!({ "title": "Fine", "tags": ["Brand new"] });
+    for (tool, args, says) in [
+        (
+            "add_task",
+            json!({ "tasks": [good.clone(), { "title": "Bad", "when": "fri 9am" }] }),
+            "When \"fri 9am\": Not a date",
+        ),
+        (
+            "add_task",
+            json!({ "tasks": [good.clone(), { "title": "Bad", "deadline": "someday" }] }),
+            "deadline \"someday\": Not a date",
+        ),
+        (
+            "add_task",
+            json!({ "tasks": [good.clone(), { "title": "Bad", "reminder": "teatime" }] }),
+            "reminder \"teatime\": Not a time",
+        ),
+        (
+            "add_task",
+            json!({ "tasks": [good.clone(), { "title": "Bad",
+                "repeat": { "frequency": { "kind": "weekly", "days": [] } } }] }),
+            "a weekly repeat needs at least one day",
+        ),
+        (
+            "add_task",
+            json!({ "tasks": [good.clone(), { "title": "Bad", "area_id": "nowhere" }] }),
+            "NotFound",
+        ),
+        (
+            "add_task",
+            json!({ "tasks": [good.clone(), { "title": "Bad", "project_id": "project-1",
+                "heading_id": "nowhere" }] }),
+            "NotFound",
+        ),
+        (
+            "add_project",
+            json!({ "projects": [{ "title": "Fine" }, { "title": "Bad", "area_id": "nowhere" }] }),
+            "NotFound",
+        ),
+        (
+            "add_project",
+            json!({ "projects": [{ "title": "Bad", "when": "the 32nd" }] }),
+            "Not a date",
+        ),
+        (
+            "add_heading",
+            json!({ "headings": [{ "project_id": "project-1", "title": "Fine" },
+                { "project_id": "nowhere", "title": "Bad" }] }),
+            "NotFound",
+        ),
+        ("add_task", json!({ "tasks": [] }), "at least one task"),
+    ] {
+        let why = refusal(&client, tool, args).await;
+        assert!(why.contains(says), "{tool}: {why}");
+    }
+    // A misspelt key is refused by the server, before Matters is called.
+    let calls = world.log.count("call");
+    let why = refusal(
+        &client,
+        "add_task",
+        json!({ "tasks": [{ "title": "x", "dedline": "fri" }] }),
+    )
+    .await;
+    assert!(why.contains("unknown field `dedline`"), "{why}");
+    assert_eq!(world.log.count("call"), calls);
+    client.cancel().await.unwrap();
+    assert_eq!(contents(&Database::open(&world.db).unwrap()), before);
+    assert_eq!(world.log.count("changed"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn adding_needs_the_create_permission_and_a_live_token() {
+    let world = world();
+    let before = contents(&Database::open(&world.db).unwrap());
+    let tools: [(&'static str, Value); 3] = [
+        ("add_task", json!({ "tasks": [{ "title": "x" }] })),
+        ("add_project", json!({ "projects": [{ "title": "x" }] })),
+        (
+            "add_heading",
+            json!({ "headings": [{ "project_id": "project-1", "title": "x" }] }),
+        ),
+    ];
+    let (forged, _) = matters_automation::Token::generate().unwrap();
+    let cases: [(Option<&str>, &str); 4] = [
+        (Some(&world.reader), "does not have the Create permission"),
+        (Some(&world.revoked), "RevokedToken"),
+        (Some(forged.as_str()), "allow the client"),
+        (None, "MATTERS_TOKEN is not set"),
+    ];
+    for (token, expected) in cases {
+        let client = client(&world, token).await;
+        for (tool, args) in &tools {
+            let why = refusal(&client, tool, args.clone()).await;
+            assert!(why.contains(expected), "{tool} with {expected}: {why}");
+        }
+        client.cancel().await.unwrap();
+    }
+    assert_eq!(contents(&Database::open(&world.db).unwrap()), before);
 }

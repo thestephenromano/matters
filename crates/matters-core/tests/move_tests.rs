@@ -148,7 +148,7 @@ fn moving_a_task_to_where_it_is_changes_nothing() {
 }
 
 #[test]
-fn a_move_to_a_missing_or_trashed_home_is_refused() {
+fn a_move_to_a_missing_or_trashed_home_is_refused_and_so_is_its_check() {
     let db = fixture();
     db.create_area(&Area::new("old", "Old", 2.0)).unwrap();
     db.trash_area("old").unwrap();
@@ -169,18 +169,34 @@ fn a_move_to_a_missing_or_trashed_home_is_refused() {
         (project("boxed", None), "project"),
         (project("p", Some("missing")), "heading"),
     ] {
-        match db.set_task_home("a", &home) {
-            Err(MattersError::NotFound { entity: e, .. }) => assert_eq!(e, entity, "{home:?}"),
-            other => panic!("{home:?}: expected NotFound, got {other:?}"),
+        // The check a caller filing a new item makes refuses the same.
+        let checked = db.batch(|w| w.check_destination(&home));
+        for refused in [db.set_task_home("a", &home), checked] {
+            match refused {
+                Err(MattersError::NotFound { entity: e, .. }) => {
+                    assert_eq!(e, entity, "{home:?}")
+                }
+                other => panic!("{home:?}: expected NotFound, got {other:?}"),
+            }
         }
     }
-    assert!(
-        matches!(
-            db.set_task_home("a", &project("p", Some("qh"))),
-            Err(MattersError::Validation(_))
-        ),
-        "a heading of another project"
-    );
+    let other = project("p", Some("qh"));
+    let checked = db.batch(|w| w.check_destination(&other));
+    for refused in [db.set_task_home("a", &other), checked] {
+        assert!(
+            matches!(refused, Err(MattersError::Validation(_))),
+            "a heading of another project"
+        );
+    }
+    for home in [
+        Home::Inbox,
+        Home::Area("home".into()),
+        project("p", None),
+        project("p", Some("h1")),
+    ] {
+        db.batch(|w| w.check_destination(&home))
+            .unwrap_or_else(|e| panic!("{home:?}: {e}"));
+    }
     assert_eq!(db.get_task("a").unwrap().unwrap(), before);
 }
 

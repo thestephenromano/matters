@@ -2,7 +2,10 @@
 //! (docs/AUTOMATION.md). A call to the bus name starts Matters with no
 //! window when it is closed (D-Bus activation).
 
+use std::collections::HashMap;
+
 use matters_automation::Item;
+use zbus::{OwnedVariant, Variant};
 
 #[zbus::proxy(
     interface = "io.github.thestephenromano.Matters.Automation1",
@@ -20,6 +23,25 @@ pub trait Automation1 {
     fn calendar_state(&self, token: &str) -> zbus::Result<(bool, String)>;
     fn find(&self, token: &str, query: &str) -> zbus::Result<Vec<Item>>;
     fn get(&self, token: &str, id: &str) -> zbus::Result<Item>;
+    fn apply(
+        &self,
+        token: &str,
+        changes: Vec<HashMap<String, Variant<'_>>>,
+        options: HashMap<String, Variant<'_>>,
+    ) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
+}
+
+/// The IDs `Apply` gave, one per change; an error if a change that should
+/// have made something came back without an ID.
+pub fn made(answer: Vec<HashMap<String, OwnedVariant>>) -> Result<Vec<String>, String> {
+    answer
+        .into_iter()
+        .map(|made| {
+            made.get("id")
+                .and_then(|id| id.downcast_ref::<String>().ok())
+                .ok_or_else(|| "Matters gave no ID for an item it was asked to add".to_owned())
+        })
+        .collect()
 }
 
 /// What an MCP client's model is told when a call fails: the app's own
