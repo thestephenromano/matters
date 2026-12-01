@@ -203,7 +203,8 @@ impl Automation {
     }
 
     /// A task's place, for `Get`: the sidebar views that list it, the
-    /// titles of its project, area and heading, and its checklist.
+    /// titles of its project, area and heading, its checklist and its
+    /// repeat rule.
     fn placed(&self, q: &QueryEngine<'_>, item: Item, t: &Task) -> Result<Item> {
         let today = (self.today)();
         let lists = q.views_listing(&t.id, today)?;
@@ -215,11 +216,11 @@ impl Automation {
             Some(id) => self.db.get_heading(id)?.map(|h| h.title),
             None => None,
         };
-        let checklist: Vec<(String, bool)> = self
+        let checklist: Vec<(String, String, bool)> = self
             .db
             .list_checklist_items(&t.id)?
             .into_iter()
-            .map(|c| (c.title, c.is_completed))
+            .map(|c| (c.id, c.title, c.is_completed))
             .collect();
         Ok(Item {
             lists: Some(lists.iter().map(|v| v.key().to_owned()).collect()),
@@ -227,6 +228,8 @@ impl Automation {
             area_title: self.area_title(q, t.area_id.as_deref())?,
             heading_title: heading,
             checklist: (!checklist.is_empty()).then_some(checklist),
+            repeat: t.repeat.as_ref().and_then(items::repeat),
+            repeat_paused: t.repeat.as_ref().map(|r| r.paused),
             ..item
         })
     }
@@ -341,9 +344,16 @@ impl Automation {
             Ok((!names.is_empty()).then_some(names))
         };
         if let Some(p) = self.db.get_project(id)? {
+            let headings: Vec<(String, String)> = self
+                .db
+                .list_headings_for_project(&p.id)?
+                .into_iter()
+                .map(|h| (h.id, h.title))
+                .collect();
             return Ok(Item {
                 area_title: self.area_title(&q, p.area_id.as_deref())?,
                 tags: tags(Tagged::Project(&p.id))?,
+                headings: (!headings.is_empty()).then_some(headings),
                 ..items::project(&p)
             });
         }

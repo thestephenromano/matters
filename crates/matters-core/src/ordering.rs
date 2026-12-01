@@ -180,7 +180,39 @@ pub fn add_checklist_item_below(
     db.batch(|w| w.add_checklist_item_below(item, below))
 }
 
+/// A list arranged by hand whose items keep one key each in `sort_order`,
+/// for [`Writer::restore_order`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ordered {
+    /// The sidebar's projects.
+    Project,
+    /// The sidebar's areas.
+    Area,
+    /// A project's headings.
+    Heading,
+    /// A task's checklist.
+    ChecklistItem,
+}
+
+impl Ordered {
+    fn table(self) -> &'static str {
+        match self {
+            Ordered::Project => "projects",
+            Ordered::Area => "areas",
+            Ordered::Heading => "headings",
+            Ordered::ChecklistItem => "checklist_items",
+        }
+    }
+}
+
 impl Writer<'_> {
+    /// Give item `id` of list `kind` back the order key it had, so it is
+    /// listed where it was: undoing an outside action (#207), as
+    /// [`restore_task_order`] does for a task.
+    pub fn restore_order(&mut self, kind: Ordered, id: &str, key: f64) -> Result<()> {
+        self.op(|w| write(w, kind.table(), "sort_order", &[(id.to_string(), key)]))
+    }
+
     /// [`place_task`], in this batch.
     pub fn place_task(
         &mut self,

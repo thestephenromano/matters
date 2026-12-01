@@ -378,15 +378,27 @@ fn get_gives_an_item_s_place_and_a_task_s_checklist() {
     assert_eq!(
         task.checklist,
         Some(vec![
-            ("Boxes".to_string(), true),
-            ("Tape".to_string(), false)
+            ("box".to_string(), "Boxes".to_string(), true),
+            ("tape".to_string(), "Tape".to_string(), false)
         ])
     );
+    assert_eq!((task.repeat, task.repeat_paused), (None, None));
     let inbox = get("inbox-1");
     assert_eq!(inbox.lists, Some(vec!["inbox".to_string()]));
     assert_eq!((inbox.checklist, inbox.project_title), (None, None));
     assert_eq!(get("trash-1").lists, Some(vec!["trash".to_string()]));
-    assert_eq!(get("project-1").area_title.as_deref(), Some("Home"));
+    let project = get("project-1");
+    assert_eq!(project.area_title.as_deref(), Some("Home"));
+    // Its headings, empty ones too, which no view lists.
+    f.db.create_heading(&Heading::new("heading-2", "project-1", "Empty", 2.0))
+        .unwrap();
+    assert_eq!(
+        get("project-1").headings,
+        Some(vec![
+            ("heading-1".to_string(), "Packing".to_string()),
+            ("heading-2".to_string(), "Empty".to_string())
+        ])
+    );
     // Only Get says where an item is.
     assert_eq!(view(&f, "inbox").1[0].lists, None);
     // In the Trash through its project: in no list of its own.

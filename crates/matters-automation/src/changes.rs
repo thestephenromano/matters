@@ -96,6 +96,9 @@ pub(crate) enum Op {
         notes: Option<String>,
         when: Option<String>,
         deadline: Option<String>,
+        reminder: Option<String>,
+        repeat: Option<String>,
+        paused: Option<bool>,
     },
     RenameArea {
         id: Target,
@@ -115,7 +118,7 @@ pub(crate) enum Op {
     },
     Place {
         id: Target,
-        view: String,
+        view: Option<String>,
         after: Option<Target>,
     },
     Tag {
@@ -294,6 +297,9 @@ impl Change {
                 notes: f.string("notes")?,
                 when: f.string("when")?,
                 deadline: f.string("deadline")?,
+                reminder: f.string("reminder")?,
+                repeat: f.string("repeat")?,
+                paused: f.boolean("paused")?,
             },
             "rename_area" => Op::RenameArea {
                 id: f.required_target("id")?,
@@ -317,7 +323,7 @@ impl Change {
             }
             "place" => Op::Place {
                 id: f.required_target("id")?,
-                view: f.required("view")?,
+                view: f.string("view")?,
                 after: f.target("after")?,
             },
             "tag" | "untag" => Op::Tag {
@@ -356,13 +362,15 @@ impl Change {
     /// turns out to need (an area's trash needs Areas too).
     pub fn needs(&self) -> Permission {
         match self.op {
-            Op::CreateTask { .. }
-            | Op::CreateProject { .. }
-            | Op::CreateHeading { .. }
-            | Op::AddChecklistItem { .. } => Permission::Create,
+            Op::CreateTask { .. } | Op::CreateProject { .. } | Op::CreateHeading { .. } => {
+                Permission::Create
+            }
             Op::CreateArea { .. } | Op::RenameArea { .. } => Permission::Areas,
             Op::Trash { .. } => Permission::Trash,
-            Op::Update { .. }
+            // A checklist item is part of the task it is added to: adding
+            // one changes that task (#207).
+            Op::AddChecklistItem { .. }
+            | Op::Update { .. }
             | Op::Finish { .. }
             | Op::Reopen { .. }
             | Op::Move { .. }
@@ -468,6 +476,119 @@ impl Run {
             .ok_or_else(|| invalid(format!("reminder {text:?}: {}", refused_as("reminder"))))
     }
 
+    /// A typed reminder time, or `None` for `none` (no reminder).
+    fn reminder_or_none(&self, text: &str) -> Result<Option<Time>> {
+        match text.trim().to_lowercase().as_str() {
+            "none" => Ok(None),
+            _ => self.reminder(text).map(Some),
+        }
+    }
+
+    /// The rule `update` gives task `id`: `Some(None)` to end its repeat,
+    /// `None` to leave it. A new rule keeps the old one's pause unless
+    /// `paused` says otherwise, as the window's repeat editor does, and
+    /// `paused` alone pauses or resumes the rule the task has.
+    fn repeat_change(
+        &self,
+        w: &Writer<'_>,
+        id: &str,
+        repeat: Option<&str>,
+        paused: Option<bool>,
+    ) -> Result<Option<Option<RepeatRule>>> {
+        let old = w.query().task(id)?.and_then(|t| t.repeat);
+        let rule = match repeat.map(|r| r.trim()) {
+            None => match (paused, old) {
+                (None, _) => return Ok(None),
+                (Some(_), Some(old)) => old,
+                (Some(_), None) => {
+                    return Err(invalid(format!(
+                        "task {id:?} does not repeat, so it has no repeat to pause"
+                    )))
+                }
+            },
+            Some(text) if text.eq_ignore_ascii_case("none") => match paused {
+                None => return Ok(Some(None)),
+                Some(_) => {
+                    return Err(invalid(
+                        "\"paused\" goes with a repeat, not with \"repeat\": \"none\"".into(),
+                    ))
+                }
+            },
+            Some(json) => RepeatRule {
+                paused: old.is_some_and(|o| o.paused),
+                ..self.repeat(json)?
+            },
+        };
+        Ok(Some(Some(RepeatRule {
+            paused: paused.unwrap_or(rule.paused),
+            ..rule
+        })))
+    }
+
+    /// The items of the list `place` orders item `id` in, as batch `w` sees
+    /// them now: its neighbours, whose keys placing it can renumber. None
+    /// for an item that isn't there, which the change will refuse.
+    fn list_of(&self, w: &Writer<'_>, id: &str, view: Option<&str>) -> Result<Vec<String>> {
+        let Ok(kind) = self.kind(w, id) else {
+            return Ok(Vec::new());
+        };
+        Ok(match (kind, view) {
+            (Kind::Task, Some(view)) => match self.task_list(view) {
+                Ok(view) => w
+                    .query()
+                    .tasks_in(&view, self.today)?
+                    .into_iter()
+                    .map(|t| t.id)
+                    .collect(),
+                Err(_) => Vec::new(),
+            },
+            (Kind::Heading, None) => match w.get_heading(id)? {
+                Some(h) => w
+                    .list_headings_for_project(&h.project_id)?
+                    .into_iter()
+                    .map(|h| h.id)
+                    .collect(),
+                None => Vec::new(),
+            },
+            (Kind::ChecklistItem, None) => match w.get_checklist_item(id)? {
+                Some(c) => w
+                    .list_checklist_items(&c.task_id)?
+                    .into_iter()
+                    .map(|c| c.id)
+                    .collect(),
+                None => Vec::new(),
+            },
+            (Kind::Project, None) => {
+                let area = w.query().project(id)?.and_then(|p| p.area_id);
+                w.list_projects()?
+                    .into_iter()
+                    .filter(|p| p.area_id == area)
+                    .map(|p| p.id)
+                    .collect()
+            }
+            _ => Vec::new(),
+        })
+    }
+
+    /// A list tasks are ordered in by hand, for `place`.
+    fn task_list(&self, view: &str) -> Result<View> {
+        Ok(match view {
+            "inbox" => View::Inbox,
+            "today" => View::Today,
+            other => match other.split_once(':') {
+                Some(("project", p)) if !p.is_empty() => {
+                    View::Project(self.id(&Target::parse(p.into()))?)
+                }
+                Some(("area", a)) if !a.is_empty() => View::Area(self.id(&Target::parse(a.into()))?),
+                _ => {
+                    return Err(invalid(format!(
+                        "tasks are placed in \"inbox\", \"today\", \"project:<id>\" or \"area:<id>\", not {other:?}"
+                    )))
+                }
+            },
+        })
+    }
+
     /// A repeat rule given as JSON ([`RepeatInput`]), checked as the
     /// window checks one.
     fn repeat(&self, json: &str) -> Result<RepeatRule> {
@@ -522,6 +643,12 @@ impl Run {
         if q.area(id)?.is_some() {
             return Ok(Kind::Area);
         }
+        if w.get_heading(id)?.is_some() {
+            return Ok(Kind::Heading);
+        }
+        if w.get_checklist_item(id)?.is_some() {
+            return Ok(Kind::ChecklistItem);
+        }
         Err(Error::NotFound(format!("no item has the ID {id:?}")))
     }
 
@@ -559,11 +686,14 @@ impl Run {
     }
 
     /// Remember in `record` each item `change` may change, before it is
-    /// made (#204): its target, and a project's tasks when finishing or
-    /// reopening it closes or opens them. What it creates is recorded once
-    /// made. Completing a repeating task makes its next occurrence, which
-    /// is the series' doing and is not part of the action: undo reopens the
-    /// task as the window does, and the occurrence stays.
+    /// made (#204): its target; a project's tasks when finishing or
+    /// reopening it closes or opens them; a heading's tasks when it moves
+    /// with them; a series' rule holders when a task takes the rule; and a
+    /// placed item's list, which placing can renumber (#207). What it
+    /// creates is recorded once made. Completing a repeating task makes its
+    /// next occurrence, which is the series' doing and is not part of the
+    /// action: undo reopens the task as the window does, and the occurrence
+    /// stays.
     pub fn touch(&self, w: &Writer<'_>, record: &mut Recorder, change: &Change) -> Result<()> {
         let target = match &change.op {
             Op::CreateTask { .. }
@@ -571,10 +701,32 @@ impl Run {
             | Op::CreateHeading { .. }
             | Op::AddChecklistItem { .. }
             | Op::CreateArea { .. } => return Ok(()),
+            // Giving a task a rule takes it from the rest of its series.
+            Op::Update {
+                id,
+                repeat: Some(_),
+                ..
+            } => {
+                let id = self.id(id)?;
+                record.touch(w, &id)?;
+                return Ok(record.touch_series(w, &id)?);
+            }
+            // A heading moves with the tasks under it.
+            Op::Move { id, .. } => {
+                let id = self.id(id)?;
+                record.touch(w, &id)?;
+                return Ok(record.touch_heading_tasks(w, &id)?);
+            }
+            // Placing an item can renumber its whole list.
+            Op::Place { id, view, .. } => {
+                let id = self.id(id)?;
+                for item in self.list_of(w, &id, view.as_deref())? {
+                    record.touch(w, &item)?;
+                }
+                return Ok(record.touch(w, &id)?);
+            }
             Op::Update { id, .. }
             | Op::RenameArea { id, .. }
-            | Op::Move { id, .. }
-            | Op::Place { id, .. }
             | Op::Tag { id, .. }
             | Op::Check { id, .. }
             | Op::Trash { id, .. } => id,
@@ -701,21 +853,78 @@ impl Run {
                 notes,
                 when,
                 deadline,
+                reminder,
+                repeat,
+                paused,
             } => {
                 let id = self.id(id)?;
-                match self.kind(w, &id)? {
+                let kind = self.kind(w, &id)?;
+                // What only a task has, and what only a title is to a
+                // heading or checklist item.
+                fn given(fields: &[(&'static str, bool)]) -> Option<&'static str> {
+                    fields
+                        .iter()
+                        .find(|(_, given)| *given)
+                        .map(|(name, _)| *name)
+                }
+                let task_only = given(&[
+                    ("reminder", reminder.is_some()),
+                    ("repeat", repeat.is_some()),
+                    ("paused", paused.is_some()),
+                ]);
+                let more_than_a_title = task_only.or(given(&[
+                    ("notes", notes.is_some()),
+                    ("when", when.is_some()),
+                    ("deadline", deadline.is_some()),
+                ]));
+                match (kind, task_only, more_than_a_title) {
+                    (Kind::Project, Some(field), _)
+                    | (Kind::Heading | Kind::ChecklistItem, _, Some(field)) => {
+                        return Err(invalid(format!("a {} has no {field:?}", kind.name())))
+                    }
+                    _ => {}
+                }
+                match kind {
                     Kind::Task => {
+                        // Everything typed is read before anything changes.
+                        let when = when.as_deref().map(|w| self.when(w)).transpose()?;
+                        let deadline = deadline.as_deref().map(|d| self.deadline(d)).transpose()?;
+                        let reminder = reminder
+                            .as_deref()
+                            .map(|r| self.reminder_or_none(r))
+                            .transpose()?;
+                        let repeat = self.repeat_change(w, &id, repeat.as_deref(), *paused)?;
                         if let Some(title) = title {
                             w.rename_task(&id, title)?;
                         }
                         if let Some(notes) = notes {
                             w.set_task_notes(&id, notes)?;
                         }
-                        if let Some(when) = when {
-                            w.set_task_schedule(&id, &self.when(when)?, self.today)?;
+                        if let Some(when) = &when {
+                            w.set_task_schedule(&id, when, self.today)?;
                         }
                         if let Some(deadline) = deadline {
-                            w.set_task_deadline(&id, self.deadline(deadline)?)?;
+                            w.set_task_deadline(&id, deadline)?;
+                        }
+                        // As for a new task: the rule starts on the task's
+                        // date, and a reminder dates an undated task today.
+                        if let Some(rule) = repeat {
+                            w.set_task_repeat(&id, rule, self.today)?;
+                        }
+                        match reminder {
+                            None => {}
+                            Some(None) => w.set_task_reminder(&id, None)?,
+                            Some(Some(time)) => w.remind_task_at(&id, time, self.today)?,
+                        }
+                    }
+                    Kind::Heading => {
+                        if let Some(title) = title {
+                            w.rename_heading(&id, title)?;
+                        }
+                    }
+                    Kind::ChecklistItem => {
+                        if let Some(title) = title {
+                            w.rename_checklist_item(&id, title)?;
                         }
                     }
                     Kind::Project => {
@@ -793,6 +1002,16 @@ impl Run {
                             "a project moves to \"area:<id>\" or \"none\"".into(),
                         ))
                     }
+                    // With the tasks under it, last among the project's
+                    // headings, as the window moves one.
+                    (Kind::Heading, Destination::Project(project, None)) => {
+                        w.move_heading_to_project(&id, &self.id(project)?)?
+                    }
+                    (Kind::Heading, _) => {
+                        return Err(invalid(
+                            "a heading moves to \"project:<id>\", with no \"heading_id\"".into(),
+                        ))
+                    }
                     (kind, _) => return Err(self.not(kind, "move", &id)),
                 }
                 None
@@ -800,20 +1019,33 @@ impl Run {
             Op::Place { id, view, after } => {
                 let id = self.id(id)?;
                 let after = after.as_ref().map(|a| self.id(a)).transpose()?;
-                let view = match view.as_str() {
-                    "inbox" => View::Inbox,
-                    "today" => View::Today,
-                    other => match other.split_once(':') {
-                        Some(("project", p)) if !p.is_empty() => View::Project(self.id(&Target::parse(p.into()))?),
-                        Some(("area", a)) if !a.is_empty() => View::Area(self.id(&Target::parse(a.into()))?),
-                        _ => {
-                            return Err(invalid(format!(
-                                "tasks are placed in \"inbox\", \"today\", \"project:<id>\" or \"area:<id>\", not {other:?}"
-                            )))
-                        }
-                    },
-                };
-                w.place_task(&view, self.today, &id, after.as_deref())?;
+                let after = after.as_deref();
+                match (self.kind(w, &id)?, view) {
+                    (Kind::Task, Some(view)) => {
+                        let view = self.task_list(view)?;
+                        w.place_task(&view, self.today, &id, after)?
+                    }
+                    (Kind::Task, None) => {
+                        return Err(invalid(
+                            "placing a task needs the \"view\" it is ordered in".into(),
+                        ))
+                    }
+                    (Kind::Heading, None) => w.place_heading(&id, after)?,
+                    (Kind::ChecklistItem, None) => w.place_checklist_item(&id, after)?,
+                    // Among its area's projects, or those in no area; filing
+                    // it elsewhere is `move`.
+                    (Kind::Project, None) => {
+                        let area = w.query().project(&id)?.and_then(|p| p.area_id);
+                        w.place_project_in_area(&id, area.as_deref(), after)?
+                    }
+                    (Kind::Area, _) => return Err(self.not(Kind::Area, "place", &id)),
+                    (kind, Some(_)) => {
+                        return Err(invalid(format!(
+                            "\"view\" is for tasks; a {} is placed among its own",
+                            kind.name()
+                        )))
+                    }
+                }
                 None
             }
             Op::Tag { id, tag, on } => {
@@ -823,6 +1055,7 @@ impl Run {
                     Kind::Task => Tagged::Task(&id),
                     Kind::Project => Tagged::Project(&id),
                     Kind::Area => Tagged::Area(&id),
+                    kind => return Err(self.not(kind, "tag", &id)),
                 };
                 match on {
                     true => w.add_tag_to(item, &tag)?,
@@ -848,6 +1081,7 @@ impl Run {
                     }
                     (Kind::Area, false) => w.trash_area(&id)?,
                     (Kind::Area, true) => w.restore_area(&id)?,
+                    (kind, _) => return Err(self.not(kind, "trash", &id)),
                 }
                 None
             }
@@ -878,6 +1112,8 @@ enum Kind {
     Task,
     Project,
     Area,
+    Heading,
+    ChecklistItem,
 }
 
 impl Kind {
@@ -886,6 +1122,8 @@ impl Kind {
             Kind::Task => "task",
             Kind::Project => "project",
             Kind::Area => "area",
+            Kind::Heading => "heading",
+            Kind::ChecklistItem => "checklist item",
         }
     }
 }

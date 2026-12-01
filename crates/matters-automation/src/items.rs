@@ -57,9 +57,42 @@ pub struct Item {
     pub project_title: Option<String>,
     pub area_title: Option<String>,
     pub heading_title: Option<String>,
-    /// `Get` only: a task's checklist, in order, each item's title and
+    /// `Get` only: a task's checklist, in order, each item's ID, title and
     /// whether it is done.
-    pub checklist: Option<Vec<(String, bool)>>,
+    pub checklist: Option<Vec<(String, String, bool)>>,
+    /// `Get` only: a project's headings, in order, each one's ID and title,
+    /// empty ones too.
+    pub headings: Option<Vec<(String, String)>>,
+    /// `Get` only: a repeating task's rule, as JSON in the form `Apply`
+    /// takes it, and whether it is paused.
+    pub repeat: Option<String>,
+    pub repeat_paused: Option<bool>,
+}
+
+/// A repeat rule as `Get` gives it: the form `create_task` and `update`
+/// take (#206, #207). `count` is how many times are left, this one
+/// included.
+#[derive(serde::Serialize)]
+struct RepeatOut<'a> {
+    every: u16,
+    frequency: &'a matters_core::repeat::Frequency,
+    after_completion: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    until: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<u32>,
+}
+
+/// Rule `rule` as `Get` gives it.
+pub(crate) fn repeat(rule: &matters_core::repeat::RepeatRule) -> Option<String> {
+    serde_json::to_string(&RepeatOut {
+        every: rule.every,
+        frequency: &rule.frequency,
+        after_completion: rule.after_completion,
+        until: rule.until.map(|d| d.to_string()),
+        count: rule.left.map(|left| left + 1),
+    })
+    .ok()
 }
 
 fn status(s: Status) -> String {

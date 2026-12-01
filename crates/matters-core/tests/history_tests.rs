@@ -679,3 +679,246 @@ fn with_sync_on_an_undo_is_one_record_the_engine_agrees_with() {
     db.verify_rows_match_engine().unwrap();
     assert_eq!(project(&db, &p).status, Status::Open);
 }
+
+fn daily(every: u16) -> matters_core::repeat::RepeatRule {
+    matters_core::repeat::RepeatRule {
+        every,
+        frequency: matters_core::repeat::Frequency::Daily,
+        after_completion: false,
+        start: TODAY,
+        until: None,
+        left: None,
+        paused: false,
+    }
+}
+
+/// A task repeating a day after each completion, with an ID a series can
+/// take: completing it makes the next occurrence and hands it the rule.
+fn repeating(db: &Database) -> String {
+    let id = uuid::Uuid::from_u128(77).to_string();
+    db.create_task(&Task::new(&id, "Water", 5.0)).unwrap();
+    db.set_task_repeat(&id, Some(after_completion()), TODAY)
+        .unwrap();
+    id
+}
+
+fn after_completion() -> matters_core::repeat::RepeatRule {
+    matters_core::repeat::RepeatRule {
+        after_completion: true,
+        ..daily(1)
+    }
+}
+
+#[test]
+fn a_repeat_rule_goes_back_set_changed_paused_or_ended() {
+    let db = setting();
+    db.set_task_repeat("p1", Some(daily(1)), TODAY).unwrap();
+    db.set_task_repeat("p2", Some(daily(1)), TODAY).unwrap();
+    let paused = matters_core::repeat::RepeatRule {
+        paused: true,
+        ..daily(1)
+    };
+    let action = act(&db, |w, rec| {
+        for id in ["t", "p1", "p2"] {
+            rec.touch(w, id)?;
+        }
+        w.set_task_repeat("t", Some(daily(2)), TODAY)?;
+        w.set_task_repeat("p1", Some(paused.clone()), TODAY)?;
+        w.set_task_repeat("p2", None, TODAY)
+    });
+    assert_eq!(undo(&db, action).restored, 3);
+    assert_eq!(task(&db, "t").repeat, None);
+    assert_eq!(task(&db, "t").start_date, None, "undated again");
+    assert_eq!(task(&db, "p1").repeat, Some(daily(1)));
+    assert_eq!(task(&db, "p2").repeat, Some(daily(1)));
+}
+
+#[test]
+fn a_completed_repeating_task_reopens_and_its_next_occurrence_keeps_the_rule() {
+    let db = setting();
+    let t = repeating(&db);
+    let action = act(&db, |w, rec| {
+        rec.touch(w, &t)?;
+        w.complete_task_on(&t, TODAY)
+    });
+    let next = |db: &Database| -> Task {
+        let id: String = db
+            .with_raw_conn(|c| {
+                Ok(c.query_row(
+                    "SELECT id FROM tasks WHERE repeat_series = ?1 AND id != ?1",
+                    [&t],
+                    |r| r.get(0),
+                )?)
+            })
+            .unwrap();
+        task(db, &id)
+    };
+    assert!(next(&db).repeat.is_some());
+    undo(&db, action);
+    assert_eq!(task(&db, &t).status, Status::Open);
+    assert_eq!(task(&db, &t).repeat, None, "the rule was handed on");
+    assert_eq!(
+        next(&db).repeat.map(|r| r.after_completion),
+        Some(true),
+        "and stays handed on"
+    );
+}
+
+#[test]
+fn a_rule_taken_from_the_rest_of_its_series_goes_back_to_it() {
+    let db = setting();
+    let t = repeating(&db);
+    db.complete_task_on(&t, TODAY).unwrap();
+    // The task is done; its next occurrence holds the rule. Giving the
+    // task a rule again takes it from the occurrence.
+    let action = act(&db, |w, rec| {
+        rec.touch(w, &t)?;
+        rec.touch_series(w, &t)?;
+        w.set_task_repeat(&t, Some(daily(3)), TODAY)
+    });
+    let holders = |db: &Database| -> Vec<(String, u16)> {
+        db.with_raw_conn(|c| {
+            let mut stmt = c.prepare(
+                "SELECT id FROM tasks WHERE repeat_rule IS NOT NULL AND repeat_series = ?1",
+            )?;
+            let rows = stmt.query_map([&t], |r| r.get::<_, String>(0))?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .unwrap()
+        .into_iter()
+        .map(|id| {
+            let every = task(db, &id).repeat.unwrap().every;
+            (id, every)
+        })
+        .collect()
+    };
+    assert_eq!(holders(&db), [(t.clone(), 3)]);
+    let undone = undo(&db, action);
+    assert_eq!(undone.left, []);
+    let after = holders(&db);
+    assert_eq!(after.len(), 1);
+    assert_ne!(after[0].0, t);
+    assert_eq!(after[0].1, 1);
+}
+
+#[test]
+fn a_moved_heading_goes_back_with_its_tasks_unless_it_holds_others() {
+    let db = setting();
+    db.create_project(&Project::new("q", "House", 1.0)).unwrap();
+    db.create_heading(&Heading::new("h2", "p", "Summer", 1.0))
+        .unwrap();
+    let headings = |db: &Database, project: &str| -> Vec<String> {
+        db.list_headings_for_project(project)
+            .unwrap()
+            .into_iter()
+            .map(|h| h.id)
+            .collect()
+    };
+    db.set_task_home(
+        "p1",
+        &Home::Project {
+            project: "p".into(),
+            heading: Some("h".into()),
+        },
+    )
+    .unwrap();
+    let move_h = |db: &Database| {
+        act(db, |w, rec| {
+            rec.touch(w, "h")?;
+            rec.touch_heading_tasks(w, "h")?;
+            w.move_heading_to_project("h", "q")
+        })
+    };
+    // Renamed only, it goes back whatever tasks are under it.
+    let action = act(&db, |w, rec| {
+        rec.touch(w, "h")?;
+        w.rename_heading("h", "Summer")
+    });
+    assert_eq!(undo(&db, action).left, []);
+    assert_eq!(db.get_heading("h").unwrap().unwrap().title, "Spring");
+
+    let action = move_h(&db);
+    assert_eq!(
+        db.outside_action(action).unwrap().unwrap().items.len(),
+        2,
+        "the heading and the task under it"
+    );
+    assert_eq!(task(&db, "p1").project_id.as_deref(), Some("q"));
+    assert_eq!(undo(&db, action).left, []);
+    assert_eq!(
+        headings(&db, "p"),
+        ["h", "h2"],
+        "back in its place, not last"
+    );
+    assert_eq!(task(&db, "p1").project_id.as_deref(), Some("p"));
+    assert_eq!(task(&db, "p1").heading_id.as_deref(), Some("h"));
+
+    // A task the user filed under it since stays where they put it, and
+    // so do the heading and the task that moved with it.
+    let action = move_h(&db);
+    let mut mine = Task::new("mine", "Mine", 9.0);
+    mine.project_id = Some("q".into());
+    mine.heading_id = Some("h".into());
+    db.create_task(&mine).unwrap();
+    let undone = undo(&db, action);
+    let left: Vec<(&str, &Why)> = undone
+        .left
+        .iter()
+        .map(|l| (l.id.as_str(), &l.why))
+        .collect();
+    assert_eq!(left, [("h", &Why::Holds), ("p1", &Why::UnderHeading)]);
+    assert_eq!(db.get_heading("h").unwrap().unwrap().project_id, "q");
+    assert_eq!(task(&db, "p1").heading_id.as_deref(), Some("h"));
+}
+
+#[test]
+fn an_item_only_moved_in_its_list_is_recorded_and_goes_back_to_its_place() {
+    let db = setting();
+    let mut p2 = Project::new("pp", "House", 1.0);
+    p2.area_id = Some("a".into());
+    db.create_project(&p2).unwrap();
+    db.create_area(&Area::new("a2", "Work", 1.0)).unwrap();
+    db.create_heading(&Heading::new("h2", "p", "Summer", 1.0))
+        .unwrap();
+    db.create_checklist_item(&ChecklistItem::new("c2", "t", "Address", 1.0))
+        .unwrap();
+    let order = |db: &Database| -> Vec<Vec<String>> {
+        vec![
+            db.list_projects()
+                .unwrap()
+                .into_iter()
+                .map(|p| p.id)
+                .collect(),
+            db.list_areas().unwrap().into_iter().map(|a| a.id).collect(),
+            db.list_headings_for_project("p")
+                .unwrap()
+                .into_iter()
+                .map(|h| h.id)
+                .collect(),
+            db.list_checklist_items("t")
+                .unwrap()
+                .into_iter()
+                .map(|c| c.id)
+                .collect(),
+        ]
+    };
+    let before = order(&db);
+    // Each list whole: placing an item can renumber the others instead.
+    let action = act(&db, |w, rec| {
+        for id in ["p", "pp", "a", "a2", "h", "h2", "c", "c2"] {
+            rec.touch(w, id)?;
+        }
+        w.place_project_in_area("pp", Some("a"), None)?;
+        w.place_area("a2", None)?;
+        w.place_heading("h2", None)?;
+        w.place_checklist_item("c2", None)
+    });
+    assert_ne!(order(&db), before);
+    assert_eq!(
+        db.outside_action(action).unwrap().unwrap().items.len(),
+        4,
+        "a move in its list is a change: one key in each list changed"
+    );
+    assert_eq!(undo(&db, action).left, []);
+    assert_eq!(order(&db), before);
+}

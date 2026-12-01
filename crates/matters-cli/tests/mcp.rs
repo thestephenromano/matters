@@ -151,6 +151,8 @@ struct World {
     reader: String,
     /// Allowed, with Create only.
     writer: String,
+    /// Allowed, with Read and Organise.
+    organiser: String,
     /// Allowed, then revoked.
     revoked: String,
     project: String,
@@ -225,6 +227,13 @@ fn world() -> World {
     clients
         .set_permissions(&writer_id, Permissions::of(&[Permission::Create]))
         .unwrap();
+    let (organiser_id, organiser) = clients.allow("Organiser").unwrap();
+    clients
+        .set_permissions(
+            &organiser_id,
+            Permissions::of(&[Permission::Read, Permission::Organise]),
+        )
+        .unwrap();
     let (revoked_id, revoked) = clients.allow("Old agent").unwrap();
     clients.revoke(&revoked_id).unwrap();
     drop(clients);
@@ -284,6 +293,7 @@ fn world() -> World {
         db: db_path,
         reader: reader.as_str().to_owned(),
         writer: writer.as_str().to_owned(),
+        organiser: organiser.as_str().to_owned(),
         revoked: revoked.as_str().to_owned(),
         project: "project-1".into(),
         area: "area-1".into(),
@@ -380,7 +390,7 @@ async fn direct(world: &World) -> Automation1Proxy<'static> {
 // The tests.
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_tools_say_whether_they_read_or_add_and_describe_their_results() {
+async fn the_tools_say_whether_they_read_add_or_change_and_describe_their_results() {
     let world = world();
     let client = client(&world, Some(&world.reader)).await;
     let info = client.peer_info().unwrap();
@@ -390,28 +400,40 @@ async fn the_tools_say_whether_they_read_or_add_and_describe_their_results() {
         .unwrap()
         .contains("user_content"));
     let tools = client.list_all_tools().await.unwrap();
-    let mut names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
-    names.sort();
-    assert_eq!(
-        names,
-        [
-            "add_heading",
-            "add_project",
-            "add_task",
-            "find",
-            "get",
-            "show_view"
-        ]
-    );
-    for tool in &tools {
-        let hints = tool.annotations.as_ref().unwrap();
-        let adds = tool.name.starts_with("add_");
-        assert_eq!(hints.read_only_hint, Some(!adds), "{}", tool.name);
-        assert_eq!(hints.destructive_hint, Some(false), "{}", tool.name);
-        assert_eq!(hints.idempotent_hint, Some(!adds), "{}", tool.name);
-        assert_eq!(hints.open_world_hint, Some(false), "{}", tool.name);
-        assert!(tool.output_schema.is_some(), "{}", tool.name);
-    }
+    // Each tool's read-only, destructive and idempotent hints. Canceling
+    // and finishing close work the user meant to do, so a client asks
+    // first; nothing is open-world.
+    let expected: [(&str, bool, bool, bool); 13] = [
+        ("add_heading", false, false, false),
+        ("add_project", false, false, false),
+        ("add_task", false, false, false),
+        ("cancel_tasks", false, true, true),
+        ("find", true, false, true),
+        ("finish_projects", false, true, false),
+        ("get", true, false, true),
+        ("reorder", false, false, true),
+        ("show_view", true, false, true),
+        ("update_checklist_items", false, false, true),
+        ("update_headings", false, false, false),
+        ("update_projects", false, false, false),
+        ("update_tasks", false, false, false),
+    ];
+    let mut found: Vec<(&str, bool, bool, bool)> = tools
+        .iter()
+        .map(|tool| {
+            let hints = tool.annotations.as_ref().unwrap();
+            assert_eq!(hints.open_world_hint, Some(false), "{}", tool.name);
+            assert!(tool.output_schema.is_some(), "{}", tool.name);
+            (
+                tool.name.as_ref(),
+                hints.read_only_hint.unwrap(),
+                hints.destructive_hint.unwrap(),
+                hints.idempotent_hint.unwrap(),
+            )
+        })
+        .collect();
+    found.sort();
+    assert_eq!(found, expected);
     client.cancel().await.unwrap();
 }
 
@@ -524,7 +546,7 @@ async fn find_and_get_read_items_with_their_place() {
         item["user_content"],
         json!({
             "title": "Buy boxes",
-            "checklist": [{ "title": "Big boxes", "done": true }],
+            "checklist": [{ "id": "box", "title": "Big boxes", "done": true }],
             "project_title": "Move house",
             "heading_title": "Packing",
         })
@@ -1002,4 +1024,438 @@ async fn adding_needs_the_create_permission_and_a_live_token() {
         client.cancel().await.unwrap();
     }
     assert_eq!(contents(&Database::open(&world.db).unwrap()), before);
+}
+
+/// Each task's fields and place, its tags and checklist, each project's
+/// and heading's, as the user sees them: what undoing an action must put
+/// back. A task with no repeat rule keeps the series it once had, which
+/// shows nowhere.
+fn state(db: &Database) -> Vec<String> {
+    db.with_conn(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT 'task ' || id || ' ' || title || ' ' || notes || ' ' ||
+                    IFNULL(start_date, '-') || ' ' || IFNULL(time_of_day, '-') || ' ' ||
+                    is_someday || ' ' || IFNULL(deadline, '-') || ' ' ||
+                    IFNULL(reminder_time, '-') || ' ' || IFNULL(repeat_rule, '-') || ' ' ||
+                    status || ' ' || IFNULL(area_id, '-') || ' ' || IFNULL(project_id, '-') ||
+                    ' ' || IFNULL(heading_id, '-') || ' ' || (trashed_at IS NULL) ||
+                    ' tags ' || IFNULL((SELECT group_concat(tag_id) FROM
+                        (SELECT tag_id FROM task_tags WHERE task_id = tasks.id ORDER BY tag_id)), '')
+             FROM tasks
+             UNION ALL SELECT 'project ' || id || ' ' || title || ' ' || notes || ' ' ||
+                    IFNULL(start_date, '-') || ' ' || IFNULL(deadline, '-') || ' ' || status ||
+                    ' tags ' || IFNULL((SELECT group_concat(tag_id) FROM
+                        (SELECT tag_id FROM project_tags WHERE project_id = projects.id
+                         ORDER BY tag_id)), '')
+             FROM projects
+             UNION ALL SELECT 'heading ' || id || ' ' || title || ' ' || project_id FROM headings
+             UNION ALL SELECT 'item ' || id || ' ' || task_id || ' ' || title || ' ' ||
+                    is_completed FROM checklist_items
+             ORDER BY 1",
+        )?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    })
+    .unwrap()
+}
+
+/// The one action the record holds, by the Organiser client: undone in
+/// one step, it leaves everything as `before`.
+fn undo_the_one_action(world: &World, before: &[String]) {
+    let db = Database::open(&world.db).unwrap();
+    let actions = db.outside_actions().unwrap();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0].client_name, "Organiser");
+    let undone = db.undo_outside_action(actions[0].id, TODAY).unwrap();
+    assert_eq!(undone.left, []);
+    assert_eq!(state(&db), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn update_tasks_changes_every_field_and_undoes_as_one_step() {
+    let world = world();
+    let before = state(&Database::open(&world.db).unwrap());
+    let client = client(&world, Some(&world.organiser)).await;
+    let changed = read(
+        &client,
+        "update_tasks",
+        json!({ "tasks": [
+            {
+                "id": "inbox-1",
+                "title": "Call the plumber again",
+                "notes": "About the boiler",
+                "when": "tomorrow",
+                "deadline": "dec 4",
+                "reminder": "9am",
+                "repeat": { "frequency": { "kind": "weekly", "days": [2] }, "count": 3 },
+                "remove_tags": ["errand"],
+                "add_tags": ["home"],
+                "add_checklist": ["Find the number", "Ask about Tuesday"]
+            },
+            {
+                "id": "today-1",
+                "move_to": { "place": "project", "id": "project-1", "heading_id": "heading-1" }
+            },
+            { "id": "area-task-1", "move_to": { "place": "inbox" } },
+            { "id": "later-1", "status": "completed" },
+            { "id": "done-1", "status": "open", "when": "someday" }
+        ] }),
+    )
+    .await;
+    assert_eq!(changed["items"], 5);
+    let added = changed["checklist_added"].as_array().unwrap();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0]["task_id"], "inbox-1");
+    let new_items = added[0]["ids"].as_array().unwrap();
+    assert_eq!(new_items.len(), 2);
+
+    // As `get` reads it back: the rule in the form `repeat` takes, and the
+    // checklist with its IDs.
+    let got = read(&client, "get", json!({ "id": "inbox-1" })).await;
+    let item = &got["item"];
+    assert_eq!(item["start_date"], "2026-12-01");
+    assert_eq!(item["deadline"], "2026-12-04");
+    assert_eq!(item["reminder"], "09:00");
+    assert_eq!(
+        item["repeat"]["frequency"],
+        json!({ "kind": "weekly", "days": [2] })
+    );
+    assert_eq!(item["repeat"]["count"], 3);
+    assert_eq!(item["repeat_paused"], false);
+    let user = &item["user_content"];
+    assert_eq!(user["title"], "Call the plumber again");
+    assert_eq!(user["notes"], "About the boiler");
+    assert_eq!(user["tags"], json!(["home"]));
+    assert_eq!(user["checklist"][1]["id"], new_items[1]);
+    assert_eq!(user["checklist"][1]["title"], "Ask about Tuesday");
+
+    // Pause it, then end it.
+    read(
+        &client,
+        "update_tasks",
+        json!({ "tasks": [{ "id": "inbox-1", "repeat_paused": true }] }),
+    )
+    .await;
+    let got = read(&client, "get", json!({ "id": "inbox-1" })).await;
+    assert_eq!(got["item"]["repeat_paused"], true);
+    client.cancel().await.unwrap();
+
+    let db = Database::open(&world.db).unwrap();
+    let moved = db.get_task("today-1").unwrap().unwrap();
+    assert_eq!(moved.project_id.as_deref(), Some("project-1"));
+    assert_eq!(moved.heading_id.as_deref(), Some("heading-1"));
+    let out = db.get_task("area-task-1").unwrap().unwrap();
+    assert_eq!((out.area_id, out.project_id), (None, None));
+    assert_eq!(
+        db.get_task("later-1").unwrap().unwrap().status,
+        matters_core::Status::Completed
+    );
+    let reopened = db.get_task("done-1").unwrap().unwrap();
+    assert_eq!(reopened.status, matters_core::Status::Open);
+    assert!(reopened.is_someday);
+
+    // Two calls, two actions: each undone in one step, newest first.
+    let actions = db.outside_actions().unwrap();
+    assert_eq!(actions.len(), 2);
+    for action in &actions {
+        assert_eq!(action.client_name, "Organiser");
+        assert_eq!(db.undo_outside_action(action.id, TODAY).unwrap().left, []);
+    }
+    assert_eq!(state(&db), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn projects_headings_checklists_and_order_change_and_undo_as_one_step() {
+    let world = world();
+    {
+        let db = Database::open(&world.db).unwrap();
+        let mut taxes = Project::new("project-2", "Taxes", 2.0);
+        taxes.area_id = Some("area-1".into());
+        db.create_project(&taxes).unwrap();
+        db.create_heading(&Heading::new("heading-2", "project-1", "Unpacking", 2.0))
+            .unwrap();
+        db.add_checklist_item(&mut ChecklistItem::new("tape", "pack-1", "Tape", 1.0))
+            .unwrap();
+    }
+    let before = state(&Database::open(&world.db).unwrap());
+    let client = client(&world, Some(&world.organiser)).await;
+
+    // Empty headings show only through `get` on their project.
+    let got = read(&client, "get", json!({ "id": "project-1" })).await;
+    assert_eq!(
+        got["item"]["user_content"]["headings"],
+        json!([
+            { "id": "heading-1", "title": "Packing" },
+            { "id": "heading-2", "title": "Unpacking" }
+        ])
+    );
+    for (tool, args) in [
+        (
+            "update_projects",
+            json!({ "projects": [{
+                "id": "project-1", "title": "Move flat", "notes": "By March",
+                "when": "2026-12-10", "deadline": "2027-03-01", "add_tags": ["errand"]
+            }] }),
+        ),
+        (
+            "update_headings",
+            json!({ "headings": [
+                { "id": "heading-2", "title": "Settling in" },
+                { "id": "heading-1", "project_id": "project-2" }
+            ] }),
+        ),
+        (
+            "update_checklist_items",
+            json!({ "items": [
+                { "id": "box", "title": "Small boxes", "done": false },
+                { "id": "tape", "done": true }
+            ] }),
+        ),
+        ("reorder", json!({ "ids": ["tape", "box"] })),
+        ("reorder", json!({ "ids": ["project-2", "project-1"] })),
+        (
+            "reorder",
+            json!({ "ids": ["inbox-2", "inbox-1"], "view": "inbox" }),
+        ),
+    ] {
+        read(&client, tool, args).await;
+    }
+    let inbox = read(&client, "show_view", json!({ "view": "inbox" })).await;
+    assert_eq!(ids(&inbox["items"]), ["inbox-2", "inbox-1"]);
+    client.cancel().await.unwrap();
+
+    let db = Database::open(&world.db).unwrap();
+    let project = db.get_project("project-1").unwrap().unwrap();
+    assert_eq!(
+        (project.title.as_str(), project.notes.as_str()),
+        ("Move flat", "By March")
+    );
+    assert_eq!(project.start_date, Some(date(2026, 12, 10)));
+    assert_eq!(project.deadline, Some(date(2027, 3, 1)));
+    let heading = db.get_heading("heading-1").unwrap().unwrap();
+    assert_eq!(heading.project_id, "project-2");
+    let pack = db.get_task("pack-1").unwrap().unwrap();
+    assert_eq!(
+        pack.project_id.as_deref(),
+        Some("project-2"),
+        "with its heading"
+    );
+    assert_eq!(
+        db.get_heading("heading-2").unwrap().unwrap().title,
+        "Settling in"
+    );
+    let checklist: Vec<(String, bool)> = db
+        .list_checklist_items("pack-1")
+        .unwrap()
+        .into_iter()
+        .map(|c| (c.title, c.is_completed))
+        .collect();
+    assert_eq!(
+        checklist,
+        [("Tape".to_owned(), true), ("Small boxes".to_owned(), false)]
+    );
+    let home: Vec<String> = db
+        .list_projects()
+        .unwrap()
+        .into_iter()
+        .filter(|p| p.area_id.as_deref() == Some("area-1"))
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(home, ["project-2", "project-1"]);
+
+    let actions = db.outside_actions().unwrap();
+    assert_eq!(actions.len(), 6, "one action per call");
+    for action in &actions {
+        assert_eq!(db.undo_outside_action(action.id, TODAY).unwrap().left, []);
+    }
+    assert_eq!(state(&db), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn canceling_and_finishing_close_work_and_undo_as_one_step() {
+    let world = world();
+    let before = state(&Database::open(&world.db).unwrap());
+    let client = client(&world, Some(&world.organiser)).await;
+    read(
+        &client,
+        "cancel_tasks",
+        json!({ "ids": ["inbox-1", "today-1"] }),
+    )
+    .await;
+    client.cancel().await.unwrap();
+    {
+        let db = Database::open(&world.db).unwrap();
+        for id in ["inbox-1", "today-1"] {
+            assert_eq!(
+                db.get_task(id).unwrap().unwrap().status,
+                matters_core::Status::Canceled
+            );
+        }
+    }
+    undo_the_one_action(&world, &before);
+
+    let client = self::client(&world, Some(&world.organiser)).await;
+    read(
+        &client,
+        "finish_projects",
+        json!({ "projects": [
+            { "id": "project-1", "finish": "complete", "open_tasks": "cancel" }
+        ] }),
+    )
+    .await;
+    client.cancel().await.unwrap();
+    let db = Database::open(&world.db).unwrap();
+    assert_eq!(
+        db.get_project("project-1").unwrap().unwrap().status,
+        matters_core::Status::Completed
+    );
+    assert_eq!(
+        db.get_task("pack-1").unwrap().unwrap().status,
+        matters_core::Status::Canceled
+    );
+    let actions = db.outside_actions().unwrap();
+    assert_eq!(
+        db.undo_outside_action(actions[0].id, TODAY).unwrap().left,
+        []
+    );
+    assert_eq!(state(&db), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stale_view_or_a_refused_item_changes_nothing_and_says_which() {
+    let world = world();
+    let client = client(&world, Some(&world.organiser)).await;
+    let inbox = read(&client, "show_view", json!({ "view": "inbox" })).await;
+    let planned = json!({ "view": inbox["view"], "revision": inbox["revision"] });
+
+    // Unchanged: the plan goes through.
+    read(
+        &client,
+        "update_tasks",
+        json!({ "tasks": [{ "id": "inbox-1", "when": "today" }], "if_unchanged": planned }),
+    )
+    .await;
+    // That changed the Inbox: the same revision is now stale.
+    let before = state(&Database::open(&world.db).unwrap());
+    let why = refusal(
+        &client,
+        "update_tasks",
+        json!({ "tasks": [{ "id": "inbox-2", "when": "today" }], "if_unchanged": planned }),
+    )
+    .await;
+    assert!(why.contains("StaleRevision"), "{why}");
+
+    for (tool, args, says) in [
+        (
+            "update_tasks",
+            json!({ "tasks": [{ "id": "inbox-2", "title": "Fine" },
+                { "id": "nowhere", "title": "Bad" }] }),
+            "tasks[1] (nowhere): ",
+        ),
+        (
+            "update_tasks",
+            json!({ "tasks": [{ "id": "inbox-2", "title": "Fine", "when": "fri 9am" }] }),
+            "tasks[0] (inbox-2): When \"fri 9am\": Not a date",
+        ),
+        (
+            "update_tasks",
+            json!({ "tasks": [{ "id": "inbox-2", "add_tags": ["no such tag"] }] }),
+            "there is no tag \"no such tag\"",
+        ),
+        (
+            "update_tasks",
+            json!({ "tasks": [{ "id": "inbox-2", "repeat_paused": true }] }),
+            "does not repeat",
+        ),
+        (
+            "update_tasks",
+            json!({ "tasks": [{ "id": "inbox-2" }] }),
+            "nothing to change",
+        ),
+        (
+            "update_headings",
+            json!({ "headings": [{ "id": "heading-1", "project_id": "nowhere" }] }),
+            "headings[0] (heading-1): ",
+        ),
+        (
+            "reorder",
+            json!({ "ids": ["inbox-2", "today-1"], "view": "inbox" }),
+            "ids[1] (today-1): ",
+        ),
+        (
+            // Today's day and This Evening are ordered each within itself.
+            "reorder",
+            json!({ "ids": ["today-1", "evening-1"], "view": "today" }),
+            "ids[1] (evening-1): ",
+        ),
+        (
+            "finish_projects",
+            json!({ "projects": [{ "id": "inbox-2", "finish": "complete",
+                "open_tasks": "cancel" }] }),
+            "\"open_tasks\" is for projects",
+        ),
+    ] {
+        let why = refusal(&client, tool, args).await;
+        assert!(why.contains(says), "{tool}: {why}");
+    }
+    // A misspelt key is refused before Matters is called.
+    let calls = world.log.count("call");
+    let why = refusal(
+        &client,
+        "update_tasks",
+        json!({ "tasks": [{ "id": "inbox-2", "dedline": "fri" }] }),
+    )
+    .await;
+    assert!(why.contains("unknown field `dedline`"), "{why}");
+    assert_eq!(world.log.count("call"), calls);
+    client.cancel().await.unwrap();
+    assert_eq!(state(&Database::open(&world.db).unwrap()), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn organising_needs_the_organise_permission_and_a_live_token() {
+    let world = world();
+    let before = state(&Database::open(&world.db).unwrap());
+    let tools: [(&'static str, Value); 7] = [
+        (
+            "update_tasks",
+            json!({ "tasks": [{ "id": "inbox-1", "title": "x" }] }),
+        ),
+        ("cancel_tasks", json!({ "ids": ["inbox-1"] })),
+        (
+            "update_projects",
+            json!({ "projects": [{ "id": "project-1", "title": "x" }] }),
+        ),
+        (
+            "finish_projects",
+            json!({ "projects": [{ "id": "project-1", "finish": "complete",
+                "open_tasks": "complete" }] }),
+        ),
+        (
+            "update_headings",
+            json!({ "headings": [{ "id": "heading-1", "title": "x" }] }),
+        ),
+        (
+            "update_checklist_items",
+            json!({ "items": [{ "id": "box", "done": false }] }),
+        ),
+        ("reorder", json!({ "ids": ["inbox-2"], "view": "inbox" })),
+    ];
+    let (forged, _) = matters_automation::Token::generate().unwrap();
+    let cases: [(Option<&str>, &str); 5] = [
+        (Some(&world.reader), "does not have the Organise permission"),
+        (Some(&world.writer), "does not have the Organise permission"),
+        (Some(&world.revoked), "RevokedToken"),
+        (Some(forged.as_str()), "allow the client"),
+        (None, "MATTERS_TOKEN is not set"),
+    ];
+    for (token, expected) in cases {
+        let client = client(&world, token).await;
+        for (tool, args) in &tools {
+            let why = refusal(&client, tool, args.clone()).await;
+            assert!(why.contains(expected), "{tool} with {expected}: {why}");
+        }
+        client.cancel().await.unwrap();
+    }
+    assert_eq!(state(&Database::open(&world.db).unwrap()), before);
 }

@@ -8,6 +8,8 @@
 //! since the Unix epoch.
 
 use matters_automation::Item;
+
+use crate::create::Repeat;
 use rmcp::schemars::{self, JsonSchema};
 use serde::Serialize;
 
@@ -24,6 +26,9 @@ pub struct UserContent {
     /// `get` on a task: its checklist, in order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checklist: Option<Vec<ChecklistEntry>>,
+    /// `get` on a project: its headings, in order, empty ones too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headings: Option<Vec<HeadingEntry>>,
     /// `get`: the titles of the project, area and heading the item is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project_title: Option<String>,
@@ -35,8 +40,17 @@ pub struct UserContent {
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct ChecklistEntry {
+    /// The checklist item's ID, for `update_checklist_items` and `reorder`.
+    pub id: String,
     pub title: String,
     pub done: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct HeadingEntry {
+    /// The heading's ID, for `update_headings` and `reorder`.
+    pub id: String,
+    pub title: String,
 }
 
 /// A task, project, area or calendar event. A key is present only when it
@@ -68,6 +82,13 @@ pub struct ItemOut {
     pub reminder: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repeats: Option<bool>,
+    /// `get` on a repeating task: its rule, in the form `update_tasks`
+    /// takes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
+    /// `get` on a repeating task: whether its repeat is paused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat_paused: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub area_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -134,6 +155,9 @@ impl From<Item> for ItemOut {
             area_title,
             heading_title,
             checklist,
+            headings,
+            repeat,
+            repeat_paused,
         } = item;
         ItemOut {
             kind,
@@ -146,6 +170,8 @@ impl From<Item> for ItemOut {
             someday,
             reminder,
             repeats,
+            repeat: repeat.and_then(|json| serde_json::from_str(&json).ok()),
+            repeat_paused,
             area_id,
             project_id,
             heading_id,
@@ -165,7 +191,13 @@ impl From<Item> for ItemOut {
                 checklist: checklist.map(|items| {
                     items
                         .into_iter()
-                        .map(|(title, done)| ChecklistEntry { title, done })
+                        .map(|(id, title, done)| ChecklistEntry { id, title, done })
+                        .collect()
+                }),
+                headings: headings.map(|headings| {
+                    headings
+                        .into_iter()
+                        .map(|(id, title)| HeadingEntry { id, title })
                         .collect()
                 }),
                 project_title,
@@ -230,7 +262,8 @@ mod tests {
             title: "Title".into(),
             notes: Some("Notes".into()),
             tags: Some(vec!["Tag".into()]),
-            checklist: Some(vec![("Step".into(), true)]),
+            checklist: Some(vec![("c1".into(), "Step".into(), true)]),
+            headings: Some(vec![("h1".into(), "Section".into())]),
             project_title: Some("Project".into()),
             area_title: Some("Area".into()),
             heading_title: Some("Heading".into()),
@@ -242,7 +275,7 @@ mod tests {
         let mut outside = json.as_object().unwrap().clone();
         outside.remove("user_content");
         for text in [
-            "Title", "Notes", "Tag", "Step", "Project", "Area", "Heading",
+            "Title", "Notes", "Tag", "Step", "Project", "Area", "Heading", "Section",
         ] {
             assert!(user.to_string().contains(text), "{text} is user content");
             assert!(
@@ -253,6 +286,8 @@ mod tests {
             );
         }
         assert_eq!(user["checklist"][0]["done"], true);
+        assert_eq!(user["checklist"][0]["id"], "c1");
+        assert_eq!(user["headings"][0]["id"], "h1");
         assert_eq!(json["status"], "open");
         // Absent values are left out, not null.
         assert!(json.get("deadline").is_none());

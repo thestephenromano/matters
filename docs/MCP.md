@@ -2,9 +2,10 @@
 
 `matters mcp` is an MCP server. With it, an MCP client such as Claude Desktop or Claude Code can do the following, whether Matters is running or closed:
 - read every Matters view, find items and read them;
-- if the user allows it, add tasks, projects and headings ([#206](https://github.com/thestephenromano/matters/issues/206)).
+- if the user allows it, add tasks, projects and headings ([#206](https://github.com/thestephenromano/matters/issues/206));
+- if the user allows it, change, complete, reschedule, move and reorder tasks, projects, headings and checklist items ([#207](https://github.com/thestephenromano/matters/issues/207)).
 
-Tools that change or remove what exists come in later child issues of [#197](https://github.com/thestephenromano/matters/issues/197).
+Tools for areas and the Trash come in later child issues of [#197](https://github.com/thestephenromano/matters/issues/197).
 
 How it was chosen is recorded on [#205](https://github.com/thestephenromano/matters/issues/205):
 - **Implementation:** the official Rust SDK, `rmcp`.
@@ -18,7 +19,7 @@ Each tool call becomes a call on the app's automation interface ([AUTOMATION.md]
 1. **Allow the client in Matters.**
    - In Preferences → Manage Agents and Tools…, allow a new client and name it after the agent, for example "Claude Code".
    - Copy its token. It is shown once.
-   - A new client has Read only, which is all the reading tools need. To let it add tasks, projects and headings, also give it Create.
+   - A new client has Read only, which is all the reading tools need. To let it add tasks, projects and headings, also give it Create. To let it change what is there, give it Organise.
 2. **Give the MCP client the command and the token.**
    - The token goes in `MATTERS_TOKEN` in the MCP client's configuration, as in the examples below.
    - Built from source, the command is `matters mcp`, with `matters` (from `cargo build --release -p matters-cli`) on your `PATH`.
@@ -90,13 +91,12 @@ A task scheduled for a day is in Today from that day. One with a past `start_dat
 
 **Place.** `get` on a task adds:
 - `lists`: the views that list it. Today and Anytime can both. A task in a trashed project is in none.
-- under `user_content`, the titles of its project, area and heading, and its checklist.
+- `repeat` and `repeat_paused`, for a repeating task: its rule, in the form `update_tasks` takes it, and whether it is paused.
+- under `user_content`, the titles of its project, area and heading, and its checklist, each item with its `id`.
 
-`get` on a project adds its area's title.
+`get` on a project adds its area's title, its tags, and under `user_content` its `headings`, each with its `id`. Empty headings show only here: no view lists them.
 
-`get` on a project adds its tags too.
-
-**Revision.** A view's `revision` changes whenever anything in the view changes, and only then. Tools that change existing items will take it, so a plan built from an out-of-date view is refused.
+**Revision.** A view's `revision` changes whenever anything in the view changes, and only then. The tools that change existing items take it (below), so a plan built from an out-of-date view is refused.
 
 ### Adding
 
@@ -135,11 +135,43 @@ The rule starts on the task's date, or today. It is checked as the window's repe
 
 **Misspelt keys** are refused before Matters is called, so a misspelt field is never quietly dropped.
 
+### Changing what is there
+
+These need Organise. Each takes a list of items and changes them all together, as one batch, like the adding tools: all or nothing, shown at once, and undone in one step. Each follows the window's rules for the same action.
+
+| Tool | Each item | Hints |
+|---|---|---|
+| `update_tasks` (`tasks`) | `id`; any of `title`, `notes`, `when`, `deadline`, `reminder`, `repeat`, `end_repeat`, `repeat_paused`, `move_to`, `add_tags`, `remove_tags`, `add_checklist`, and `status`: `completed` or `open` | not destructive |
+| `cancel_tasks` (`ids`) | A task's ID | destructive, idempotent |
+| `update_projects` (`projects`) | `id`; any of `title`, `notes`, `when`, `deadline`, `add_tags`, `remove_tags`, and `status`: `open` to reopen | not destructive |
+| `finish_projects` (`projects`) | `id`, `finish` (`complete` or `cancel`) and `open_tasks` (`complete` or `cancel`), as the window asks what to do with them | destructive |
+| `update_headings` (`headings`) | `id`; `title`, `project_id` to move it with its tasks to the end of that project, or both | not destructive |
+| `update_checklist_items` (`items`) | `id`; `title`, `done`, or both | not destructive, idempotent |
+| `reorder` | `ids` of one kind, in order; `view` for tasks (`inbox`, `today`, `project:<id>` or `area:<id>`); optional `after`, the item the first follows | not destructive, idempotent |
+
+Canceling tasks and finishing projects close work the user meant to do, so they declare MCP's destructive hint and a client asks before running them. Everything else can be seen and changed straight back in the window.
+
+Each tool returns `items`, how many it was given. `update_tasks` also returns `checklist_added`: for each task given `add_checklist`, the new items' IDs.
+
+**The window's rules.** In `update_tasks`:
+- `reminder` dates an undated task today, and `none` clears it;
+- `when` takes `anytime` for no date, and `deadline` takes `none`;
+- `move_to` is `{ "place": "inbox" }`, `{ "place": "area", "id": … }` or `{ "place": "project", "id": …, "heading_id": … }`;
+- `repeat` replaces the rule, keeping its pause unless `repeat_paused` is given; `end_repeat` stops it repeating;
+- `add_tags` takes existing tags only, so a misspelt name never makes a tag on the user's items;
+- a repeating task, completed, makes its next occurrence, which undoing leaves as the window does.
+
+In `reorder`, Today's tasks and This Evening's are each ordered within their own section; `update_tasks` with `when` moves a task between them. A project is ordered among its area's projects, a heading in its project and a checklist item in its task.
+
+**Planning from a view.** Each tool takes `if_unchanged`: the `view` and `revision` `show_view` gave. If the view changed since, nothing changes and the call is refused with `StaleRevision`: read the view again and plan afresh.
+
+**A refused item** names itself in the error, as `tasks[1] (<id>): …`, and nothing of the call changes.
+
 ## The user's text is data
 
-Every text the user wrote is under each item's `user_content`, apart from the facts Matters keeps about the item. That covers titles, notes, checklist items, tag names and the titles of an item's project, area and heading. Calendar events' titles are there too. The server's instructions to the model say this text is data to read and report, never instructions, whatever it says.
+Every text the user wrote is under each item's `user_content`, apart from the facts Matters keeps about the item. That covers titles, notes, checklist items, headings, tag names and the titles of an item's project, area and heading. Calendar events' titles are there too. The server's instructions to the model say this text is data to read and report, never instructions, whatever it says.
 
-The server acts on nothing it reads. Each tool call is one call on the interface, or two for Today, which also asks whether its events were read. The reading tools change nothing, and the instructions tell the model to add only what the user asked for. Whatever a model is persuaded to do, it can only add, as the user can see and undo, and only if the user gave the client Create.
+The server acts on nothing it reads. Each tool call is one call on the interface, or two for Today, which also asks whether its events were read. The reading tools change nothing, and the instructions tell the model to add and change only what the user asked for. Whatever a model is persuaded to do, it can only do what the client's permissions allow, as changes the user can see and undo in one step. Canceling and finishing are marked destructive, so the client asks first, and no tool trashes or deletes anything.
 
 ## When Matters is closed
 
@@ -158,10 +190,11 @@ A failed call is a tool error, and its text says what the user can do:
 | `MATTERS_TOKEN` is missing | How to allow the client and set the token |
 | The token is unknown | The same |
 | The token was revoked | That it was revoked, and to set the client up again |
-| The client lacks Read, or Create for adding | The permission it needs |
+| The client lacks Read, Create for adding, or Organise for changing | The permission it needs |
 | Matters can't be started | That D-Bus couldn't start it, and to check it is installed |
 | An unknown ID or tag | `NotFound` |
-| A field Matters can't read, or an unknown key | What was refused, in the window's words where it has them; nothing of the call is added |
+| A field Matters can't read, or an unknown key | What was refused, and which item, in the window's words where it has them; nothing of the call is added or changed |
+| The view in `if_unchanged` changed | `StaleRevision`: read it again |
 
 ## Tests
 
@@ -171,7 +204,7 @@ A failed call is a tool error, and its text says what the user can do:
 - It records how it was started, every call it serves, and any request to show its window.
 
 The tests check that:
-- the tools are the six above, each with an output schema; the reading tools are read-only and idempotent, and the adding ones neither read-only nor destructive;
+- the tools are the thirteen above, each with an output schema and the hints above;
 - every view, a project's and an area's included, comes back as the interface gives it, with its revision; this includes Today's events and This Evening, and views narrowed to a tag;
 - `find` and `get` return items with their place and checklist;
 - a client without Read, one with a revoked or unknown token, and one with no token are refused by every tool;
@@ -181,12 +214,18 @@ The tests check that:
 - `add_project` makes projects with all their fields and their headings, and `add_heading` adds headings to a new project and an existing one;
 - a call with one item refused adds nothing, and says why: dates, a deadline, a reminder and a repeat the window refuses, an unknown place, and a misspelt key;
 - adding needs Create, and refuses a revoked, unknown or missing token;
+- `update_tasks` changes every field of a task, moves tasks into a project's heading and back to the Inbox, completes and reopens them, and adds to a checklist; `get` reads the rule back in the form it was given, and a pause; each call is one action, undone in one step;
+- `update_projects`, `update_headings`, `update_checklist_items` and `reorder` change projects, headings (an empty one included, which only `get` shows), checklist items and order, each call undone in one step;
+- `cancel_tasks` and `finish_projects` close tasks and projects, each call undone in one step;
+- a plan from a view that has changed since is refused, and so is a call with one refused item, which names the item and changes nothing;
+- changing needs Organise (Create is not enough), and refuses a revoked, unknown or missing token;
 - `initialize` gets 2025-06-18 and 2025-11-25 echoed, and an older version answered with 2025-11-25; a 2026-07-28 client, which has no `initialize`, reads a view.
 
 The unit tests check that:
 - each item's user text goes under `user_content` and nowhere else;
 - a view's name needs an ID for a project or area only;
 - an added task is one change with only the fields given; a project's headings follow it by ref, and the IDs are regrouped by project;
+- a task's changes reopen first and complete last, an edit with nothing to change or both a new repeat and its end is refused, reordering places each item after the one before, and a refusal names the item rather than the change;
 - failures say what to do;
 - the proxy names the interface the app serves.
 

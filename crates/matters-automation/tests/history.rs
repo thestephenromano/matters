@@ -16,6 +16,11 @@ use zbus::OwnedVariant;
 /// sets afresh (the time an item was finished or trashed: only whether it
 /// is): the oracle the record is checked against, read from the tables
 /// themselves rather than through the record's own code.
+///
+/// A task with no repeat rule is compared without its series and
+/// occurrence date. A task keeps the series it joined when given a rule
+/// after the rule ends, as the window's Never leaves it, and sync has no
+/// command to take it away; without a rule they place nothing.
 fn world(db: &Database) -> BTreeMap<String, String> {
     db.with_conn(|conn| {
         let mut world = BTreeMap::new();
@@ -26,9 +31,15 @@ fn world(db: &Database) -> BTreeMap<String, String> {
             while let Some(row) = rows.next()? {
                 let mut id = String::new();
                 let mut text = format!("{table}:");
+                let mut no_rule = false;
                 for (i, name) in names.iter().enumerate() {
                     let value: rusqlite::types::Value = row.get(i)?;
                     match name.as_str() {
+                        "repeat_rule" => {
+                            no_rule = value == rusqlite::types::Value::Null;
+                            text.push_str(&format!(" {name}={value:?}"));
+                        }
+                        "repeat_series" | "repeat_date" if no_rule => {}
                         "id" => {
                             if let rusqlite::types::Value::Text(t) = &value {
                                 id = t.clone();
@@ -557,4 +568,160 @@ fn everything_one_batch_made_is_undone_in_one_step() {
         6,
         "project, heading, two tasks, two checklist items"
     );
+}
+
+#[test]
+fn undoing_reminders_repeats_headings_and_checklists_puts_them_back() {
+    let f = fixture();
+    let [_, project, heading, one, two, three, item] = setting(&f);
+    let other = uuid(30);
+    f.db.create_project(&Project::new(&other, "Allotment", 1.0))
+        .unwrap();
+    let mut under = Task::new(uuid(31), "Sow", 4.0);
+    under.project_id = Some(project.clone());
+    under.heading_id = Some(heading.clone());
+    f.db.create_task(&under).unwrap();
+    f.db.create_checklist_item(&matters_core::ChecklistItem::new(
+        uuid(32),
+        &three,
+        "Extension",
+        1.0,
+    ))
+    .unwrap();
+    let daily = matters_core::repeat::RepeatRule {
+        every: 1,
+        frequency: matters_core::repeat::Frequency::Daily,
+        after_completion: false,
+        start: TODAY,
+        until: None,
+        left: None,
+        paused: false,
+    };
+    f.db.set_task_repeat(&two, Some(daily), TODAY).unwrap();
+    let weekly = r#"{"frequency": {"kind": "weekly", "days": [2]}, "count": 3}"#;
+
+    undoes(
+        &f,
+        vec![
+            dict(&[("op", "update"), ("id", &three), ("reminder", "9am")]),
+            dict(&[("op", "update"), ("id", &one), ("repeat", weekly)]),
+            with(
+                dict(&[("op", "update"), ("id", &two)]),
+                "paused",
+                done(true),
+            ),
+            dict(&[("op", "update"), ("id", &heading), ("title", "Autumn")]),
+            dict(&[
+                ("op", "move"),
+                ("id", &heading),
+                ("to", &format!("project:{other}")),
+            ]),
+            dict(&[("op", "update"), ("id", &item), ("title", "Their number")]),
+            dict(&[("op", "place"), ("id", &uuid(32))]),
+        ],
+    );
+    undoes(
+        &f,
+        vec![
+            dict(&[("op", "update"), ("id", &two), ("repeat", "none")]),
+            dict(&[("op", "update"), ("id", &two), ("when", "2026-12-01")]),
+        ],
+    );
+    undoes(
+        &f,
+        vec![dict(&[("op", "update"), ("id", &two), ("repeat", weekly)])],
+    );
+}
+
+#[test]
+fn a_moved_heading_that_now_holds_other_tasks_is_left() {
+    let f = fixture();
+    let [_, project, heading, _, _, _, _] = setting(&f);
+    let other = uuid(30);
+    f.db.create_project(&Project::new(&other, "Allotment", 1.0))
+        .unwrap();
+    f.apply(vec![dict(&[
+        ("op", "move"),
+        ("id", &heading),
+        ("to", &format!("project:{other}")),
+    ])])
+    .unwrap();
+    // In the window: a task of the user's own under the heading.
+    let mut mine = Task::new(uuid(43), "Mine", 0.0);
+    mine.project_id = Some(other.clone());
+    mine.heading_id = Some(heading.clone());
+    f.db.create_task(&mine).unwrap();
+
+    let undone = f.db.undo_outside_action(f.last_action(), TODAY).unwrap();
+    assert_eq!(
+        undone
+            .left
+            .iter()
+            .map(|l| (&l.id, &l.why))
+            .collect::<Vec<_>>(),
+        [(&heading, &Why::Holds)]
+    );
+    let kept = f.db.get_heading(&heading).unwrap().unwrap();
+    assert_eq!(
+        kept.project_id, other,
+        "the user's task stays where they put it"
+    );
+    let _ = project;
+}
+
+#[test]
+fn a_reorder_alone_is_one_step_to_undo() {
+    let f = fixture();
+    let [area, project, heading, _, _, three, item] = setting(&f);
+    let mut house = Project::new(uuid(33), "House", 1.0);
+    house.area_id = Some(area.clone());
+    f.db.create_project(&house).unwrap();
+    f.db.create_heading(&Heading::new(uuid(34), &project, "Summer", 1.0))
+        .unwrap();
+    f.db.create_checklist_item(&matters_core::ChecklistItem::new(
+        uuid(35),
+        &three,
+        "Address",
+        1.0,
+    ))
+    .unwrap();
+    f.db.create_task(&Task::new(uuid(36), "Post", 9.0)).unwrap();
+    let order = |f: &Fixture| -> Vec<Vec<String>> {
+        vec![
+            f.db.list_projects()
+                .unwrap()
+                .into_iter()
+                .map(|p| p.id)
+                .collect(),
+            f.db.list_headings_for_project(&project)
+                .unwrap()
+                .into_iter()
+                .map(|h| h.id)
+                .collect(),
+            f.db.list_checklist_items(&three)
+                .unwrap()
+                .into_iter()
+                .map(|c| c.id)
+                .collect(),
+            f.view("inbox").1.into_iter().map(|i| i.id).collect(),
+        ]
+    };
+    let before = order(&f);
+    let calls = f.changes();
+    f.apply(vec![
+        dict(&[("op", "place"), ("id", &uuid(33))]),
+        dict(&[("op", "place"), ("id", &uuid(34))]),
+        dict(&[("op", "place"), ("id", &uuid(35))]),
+        dict(&[("op", "place"), ("id", &uuid(36)), ("view", "inbox")]),
+    ])
+    .unwrap();
+    assert_eq!(f.changes(), calls + 1);
+    let after = order(&f);
+    for (was, now) in before.iter().zip(&after) {
+        assert_ne!(was, now, "each list was reordered");
+    }
+    let undone = f.db.undo_outside_action(f.last_action(), TODAY).unwrap();
+    assert_eq!(undone.left, []);
+    assert_eq!(order(&f), before);
+    let _ = (heading, item);
 }
