@@ -5,7 +5,8 @@
 use jiff::civil::{date, time, Date};
 use matters_core::repeat::{occurrence_id, Frequency, RepeatRule};
 use matters_core::{
-    ChecklistItem, Database, Home, MattersError, Outcome, Project, Status, Tag, Tagged, Task,
+    ChecklistItem, Database, Home, MattersError, Outcome, Project, Schedule, Status, Tag, Tagged,
+    Task,
 };
 
 fn id(n: u128) -> String {
@@ -331,6 +332,102 @@ fn stopping_a_repeat_ends_the_series() {
     let task = get(&db, &t);
     assert_eq!(task.repeat, None);
     assert_eq!(task.series, Some(t.clone()), "still an occurrence of it");
+}
+
+#[test]
+fn restarting_a_lone_repeat_does_not_duplicate_its_new_start_day() {
+    for sync in [false, true] {
+        let db = Database::open_in_memory().unwrap();
+        if sync {
+            db.enable_sync().unwrap();
+        }
+        let t = task_on(&db, 1, Some(day(2)));
+        db.set_task_repeat(&t, Some(rule(Frequency::Daily)), day(2))
+            .unwrap();
+        db.set_task_repeat(&t, None, day(10)).unwrap();
+        db.set_task_schedule(&t, &Schedule::Date(day(20)), day(10))
+            .unwrap();
+        db.set_task_repeat(&t, Some(rule(Frequency::Daily)), day(10))
+            .unwrap();
+
+        assert_eq!(
+            preview_days(&db, day(10), day(22)),
+            [(day(21), "task 1".to_string())],
+            "Upcoming must not preview another task on its own day"
+        );
+        assert!(db.advance_repeats(day(20)).unwrap().is_empty());
+        assert_eq!(series(&db, &t).len(), 1);
+        assert_eq!(get(&db, &t).occurrence, Some(day(20)));
+
+        if sync {
+            let engine = db.engine_snapshot().unwrap().unwrap();
+            let task = engine.tasks.iter().find(|task| task.id == t).unwrap();
+            assert_eq!(task.occurrence, Some(day(20)));
+            assert_eq!(task.series.as_deref(), Some(t.as_str()));
+
+            let peer = Database::open_in_memory().unwrap();
+            peer.enable_sync().unwrap();
+            for (_, bytes) in db.outgoing_updates(0).unwrap() {
+                peer.receive_update(&bytes).unwrap();
+            }
+            assert_eq!(get(&peer, &t).occurrence, Some(day(20)));
+            assert!(peer.advance_repeats(day(20)).unwrap().is_empty());
+            assert_eq!(
+                preview_days(&peer, day(10), day(22)),
+                [(day(21), "task 1".to_string())]
+            );
+        }
+
+        assert_eq!(
+            db.advance_repeats(day(21)).unwrap(),
+            [occurrence_id(&t, day(21)).unwrap()],
+            "the next day still creates the next occurrence"
+        );
+        assert!(db.advance_repeats(day(21)).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn restarting_a_series_with_other_occurrences_keeps_its_identity() {
+    let db = Database::open_in_memory().unwrap();
+    db.enable_sync().unwrap();
+    let t = task_on(&db, 1, Some(day(2)));
+    db.set_task_repeat(&t, Some(rule(Frequency::Daily)), day(2))
+        .unwrap();
+    let next = db.advance_repeats(day(3)).unwrap().remove(0);
+    db.set_task_repeat(&next, None, day(3)).unwrap();
+    db.trash_task(&next).unwrap();
+    db.set_task_schedule(&t, &Schedule::Date(day(20)), day(10))
+        .unwrap();
+    db.set_task_repeat(&t, Some(rule(Frequency::Daily)), day(10))
+        .unwrap();
+
+    assert_eq!(get(&db, &t).occurrence, Some(day(2)));
+    assert_eq!(get(&db, &next).occurrence, Some(day(3)));
+    let engine = db.engine_snapshot().unwrap().unwrap();
+    let task = engine.tasks.iter().find(|task| task.id == t).unwrap();
+    assert_eq!(task.occurrence, Some(day(2)));
+}
+
+#[test]
+fn restarting_a_generated_occurrence_alone_keeps_its_identity() {
+    let db = Database::open_in_memory().unwrap();
+    let t = task_on(&db, 1, Some(day(2)));
+    db.set_task_repeat(&t, Some(rule(Frequency::Daily)), day(2))
+        .unwrap();
+    let next = db.advance_repeats(day(3)).unwrap().remove(0);
+    db.trash_task(&t).unwrap();
+    db.empty_trash().unwrap();
+    db.set_task_repeat(&next, None, day(10)).unwrap();
+    db.set_task_schedule(&next, &Schedule::Date(day(20)), day(10))
+        .unwrap();
+    db.set_task_repeat(&next, Some(rule(Frequency::Daily)), day(10))
+        .unwrap();
+
+    let task = get(&db, &next);
+    assert_eq!(task.occurrence, Some(day(3)));
+    assert_eq!(task.series, Some(t.clone()));
+    assert_eq!(occurrence_id(&t, task.occurrence.unwrap()), Some(next));
 }
 
 #[test]
