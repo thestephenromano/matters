@@ -84,6 +84,9 @@ pub enum Health {
     StorageFull,
     /// The relay refused an upload as conflicting with one it holds.
     Conflict,
+    /// This copy contains received edits excluded by a signed closing
+    /// prefix. Transport progress cannot make its content agree again.
+    Diverged,
     /// The relay speaks another version, or is misconfigured.
     Unsupported(String),
 }
@@ -409,6 +412,7 @@ impl SyncApp {
             + db.outgoing_controls().map(|c| c.len()).unwrap_or(0);
         let membership = db.sync_membership().ok();
         let forked = db.forked_members().unwrap_or_default();
+        let diverged = db.diverged_members().map(|members| !members.is_empty());
         let admin = membership.as_ref().and_then(|m| {
             db.sync_controls().ok().and_then(|controls| {
                 let mut admin = None;
@@ -427,6 +431,11 @@ impl SyncApp {
         self.update(|v| {
             if let Some(health) = health {
                 v.health = health;
+            }
+            match &diverged {
+                Ok(true) => v.health = Health::Diverged,
+                Err(error) => v.error = Some(plain(error)),
+                Ok(false) => {}
             }
             v.unsent = unsent;
             match &membership {
@@ -842,6 +851,92 @@ fn path_text(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn received_edits_outside_a_closing_prefix_cannot_look_synced() {
+        use matters_core::storage::membership::MemoryKeyStore;
+        use matters_core::Task;
+        use matters_sync::record::record_hash;
+
+        fn deliver(from: &Database, to: &Database) {
+            let me = to.sync_membership().unwrap().device;
+            let controls = from.outgoing_controls().unwrap();
+            for control in &controls {
+                let manifest = record_hash(&control.bytes);
+                let envelope = controls.iter().find(|e| {
+                    matches!(parse(&e.bytes).unwrap().message.body,
+                        Body::KeyEnvelope(k) if k.recipient == me && k.manifest == manifest)
+                });
+                to.apply_control(&control.bytes, envelope.map(|e| e.bytes.as_slice()))
+                    .unwrap();
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let a = Database::open(dir.path().join("a.db")).unwrap();
+        let b = Database::open(dir.path().join("b.db")).unwrap();
+        let c = Arc::new(Database::open(dir.path().join("c.db")).unwrap());
+        a.create_collection(
+            &MemoryKeyStore::default(),
+            Route {
+                application: [1; 16],
+                tenant: [2; 16],
+                collection: [3; 16],
+            },
+        )
+        .unwrap();
+        let c_keys = Arc::new(MemoryKeyStore::default());
+        for (db, keys) in [
+            (&b, &MemoryKeyStore::default()),
+            (c.as_ref(), c_keys.as_ref()),
+        ] {
+            let invitation = a.invite().unwrap();
+            let request = db.start_enrollment(keys, &invitation).unwrap();
+            a.admit(&request, &invitation).unwrap();
+            let envelopes: Vec<_> = a
+                .outgoing_controls()
+                .unwrap()
+                .into_iter()
+                .filter(|control| {
+                    matches!(
+                        parse(&control.bytes).unwrap().message.body,
+                        Body::KeyEnvelope(_)
+                    )
+                })
+                .map(|control| control.bytes)
+                .collect();
+            db.finish_enrollment(keys, &a.sync_controls().unwrap(), &envelopes)
+                .unwrap();
+        }
+        deliver(&a, &b);
+        for title in ["shared", "excluded"] {
+            b.add_task(&mut Task::new(uuid::Uuid::new_v4().to_string(), title, 0.0))
+                .unwrap();
+        }
+        deliver(&b, &a);
+        deliver(&b, &c);
+        let records = b.outgoing_records().unwrap();
+        a.receive_record(&records[0].bytes).unwrap();
+        for record in &records {
+            c.receive_record(&record.bytes).unwrap();
+        }
+        a.remove_member(&b.sync_membership().unwrap().device)
+            .unwrap();
+        deliver(&a, &c);
+
+        let app = SyncApp::open(c, c_keys, None, dir.path(), || {}, |_| {}).unwrap();
+        for transport in [
+            Health::UpToDate,
+            Health::Syncing,
+            Health::Retrying("offline".into()),
+        ] {
+            app.show(Some(transport));
+            assert_eq!(app.view().health, Health::Diverged);
+        }
+        app.leave(true).unwrap();
+        app.show(Some(Health::Idle));
+        assert_eq!(app.view().health, Health::Idle);
+    }
 
     /// A relay that lost this device's membership is not a removal: the
     /// interface says the relay is behind, and that sync carries on.

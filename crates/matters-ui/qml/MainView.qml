@@ -4437,6 +4437,8 @@ Item {
             return qsTr("The relay's storage is full. Changes are saved on this device only.")
         case "conflict":
             return qsTr("The relay refused a change. Changes are saved on this device only.")
+        case "diverged":
+            return qsTr("This device kept changes from a conflicting copy. Its tasks may differ from your other devices. Automatic repair is not available.")
         case "unsupported":
             return qsTr("The relay doesn't work with this version of Matters.")
         }
