@@ -607,6 +607,7 @@ fn an_admins_closing_frontier_recovers_a_frozen_lineage_up_to_its_head() {
     );
     // The evidence stays.
     assert_eq!(c.frozen_lineages().unwrap()[0].0, f.b.id());
+    assert!(c.diverged_members().unwrap().is_empty());
     // B is invited again as a new member, and what it writes applies.
     let (again, _) = join(&f.d.a, &f.d.dir.path().join("b-again.db"));
     deliver_controls(&again, &f.d.a);
@@ -641,6 +642,7 @@ fn a_closed_prefix_that_does_not_lead_on_from_what_was_applied_applies_nothing()
         assert_eq!(reason(c, r).as_deref(), Some("after-close"));
     }
     assert_eq!(title(c, 11), None);
+    assert_eq!(c.diverged_members().unwrap(), [f.b.id()]);
 }
 
 #[test]
@@ -666,6 +668,10 @@ fn a_recovered_chain_received_out_of_order_applies_once_its_gap_fills() {
     assert_eq!(reason(c, &r4).as_deref(), Some("predecessor"));
     assert_eq!(reason(c, &r2).as_deref(), Some("frozen"));
     assert_eq!(title(c, 11), None);
+    assert!(
+        c.diverged_members().unwrap().is_empty(),
+        "a missing link is not divergence"
+    );
     // r3 arrives: the walk from r4 now reaches C's head through r2, and
     // the three apply in order.
     assert_eq!(
@@ -676,6 +682,7 @@ fn a_recovered_chain_received_out_of_order_applies_once_its_gap_fills() {
         assert_eq!(title(c, n).as_deref(), Some("from B"), "{n}");
     }
     assert_eq!(reason(c, &root).as_deref(), Some("frozen"));
+    assert!(c.diverged_members().unwrap().is_empty());
 }
 
 #[test]

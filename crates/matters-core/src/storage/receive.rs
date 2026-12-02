@@ -404,6 +404,84 @@ fn holds_record(conn: &Connection, incarnation: &[u8; 32], digest: &Hash) -> Res
         .is_some())
 }
 
+/// Whether a closed prefix provably excludes content already applied here.
+/// A missing link proves nothing: it may still lead back to our head.
+fn outside_prefix(
+    conn: &Connection,
+    joined: &Joined,
+    incarnation: &[u8; 32],
+    applied: Hash,
+    closing: Option<Hash>,
+) -> Result<bool> {
+    if closing == Some(applied) {
+        return Ok(false);
+    }
+    let mut next = closing;
+    let mut walked = BTreeSet::new();
+    while next != Some(applied) {
+        let Some(digest) = next else {
+            return Ok(true);
+        };
+        if holds_record(conn, incarnation, &digest)? {
+            // An ancestor of the applied head, or another applied branch:
+            // the prefix ends before, or away from, content already here.
+            return Ok(true);
+        }
+        if !walked.insert(digest) {
+            return Err(MattersError::Engine("a stored record chain loops".into()));
+        }
+        let bytes = conn
+            .query_row(
+                "SELECT bytes FROM sync_pending WHERE digest = ?1 AND authenticated = 1",
+                params![digest.as_slice()],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()?;
+        let Some(bytes) = bytes else {
+            return Ok(false);
+        };
+        let f = facts(joined, &bytes).map_err(MattersError::Engine)?;
+        if f.incarnation != *incarnation {
+            return Ok(false);
+        }
+        next = f.previous;
+    }
+    Ok(false)
+}
+
+impl Database {
+    /// Devices whose signed closing prefixes exclude received edits already
+    /// applied in this copy (#282), including devices since removed.
+    ///
+    /// Unlike [`Database::forked_members`], this describes the local data:
+    /// removing a forked member cannot undo its edits. The answer is derived
+    /// from durable chain heads and authenticated records, so it survives a
+    /// restart without requiring another conflicting record to arrive.
+    /// This checks received chains, not this device's own sealed records.
+    /// Missing links do not establish divergence; an empty answer is not a
+    /// proof that every other device holds the same content.
+    pub fn diverged_members(&self) -> Result<Vec<Hash>> {
+        self.with_sealing(|conn, _, sync| {
+            let Some(joined) = sync.membership.as_ref() else {
+                return Ok(Vec::new());
+            };
+            let mut devices = BTreeSet::new();
+            for (incarnation, history) in joined.authority.writer_histories(HOME_DOCUMENT) {
+                let Some(closing) = history.closed else {
+                    continue;
+                };
+                let Some(applied) = head(conn, &incarnation)? else {
+                    continue;
+                };
+                if outside_prefix(conn, joined, &incarnation, applied, closing)? {
+                    devices.insert(history.device);
+                }
+            }
+            Ok(devices.into_iter().collect())
+        })
+    }
+}
+
 fn locally_frozen(conn: &Connection, author: &Hash) -> Result<bool> {
     Ok(conn
         .query_row(

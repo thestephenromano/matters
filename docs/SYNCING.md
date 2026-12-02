@@ -47,6 +47,8 @@ If you lose every device, install Matters on a new one, open Sync, and use **Rec
 
 ## Changes not yet on the relay
 
+If two copies of a device write conflicting changes, removing that device chooses which history sync accepts. A device that already applied excluded changes keeps them. Its Sync dialog warns that its tasks may differ from your other devices, even after the conflicting device is removed and after restarting Matters. Automatic repair is not available. Compare the tasks with another device before deciding what to keep; stopping sync keeps this copy and takes a backup, as described below.
+
 Sync shows how many changes are saved on this device but not yet on the relay. They are safe on this device and are sent when the relay can be reached. They are **not** backed up anywhere else until then.
 
 **Stop syncing on this device** keeps every task here. If changes have not reached the relay yet, Matters says so and asks before it stops. Those changes would then never reach your other devices. A copy of the database is kept beside it, in case you change your mind.
