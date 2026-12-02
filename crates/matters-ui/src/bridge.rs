@@ -1409,6 +1409,7 @@ impl qobject::AppController {
             Health::Removed => ("removed", String::new()),
             Health::StorageFull => ("storage-full", String::new()),
             Health::Conflict => ("conflict", String::new()),
+            Health::Diverged => ("diverged", String::new()),
             Health::Unsupported(why) => ("unsupported", why.clone()),
         };
         let kit = v.kit.as_ref().map_or(String::new(), |k| {

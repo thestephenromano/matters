@@ -833,6 +833,16 @@ fn two_copies_of_a_device_writing_freeze_it_until_the_admin_removes_it() {
     // The evidence stays; B is no member to show as forked.
     assert_eq!(t.a.frozen_lineages().unwrap()[0].0, b_id);
     assert!(t.a.forked_members().unwrap().is_empty());
+    assert!(t.a.diverged_members().unwrap().is_empty());
+    assert_eq!(t.c.diverged_members().unwrap(), [b_id]);
+    // The removed member is absent from the roster, but the excluded edit
+    // is still here. Restarting must not make this copy look healthy.
+    let c_path = t.dir.path().join("c.db");
+    drop(t.c);
+    let c = Database::open(c_path).unwrap();
+    c.resume_sync(&t.c_keys).unwrap();
+    assert!(has(&c, 2));
+    assert_eq!(c.diverged_members().unwrap(), [b_id]);
     // B joins again as a new device, and what it writes applies.
     let again = Database::open(t.dir.path().join("b-again.db")).unwrap();
     assert!(again.forked_members().unwrap().is_empty(), "not joined yet");
@@ -882,4 +892,5 @@ fn a_copy_closing_the_other_copys_writer_empty_freezes_a_device_that_holds_some_
     );
     assert_eq!(t.a.forked_members().unwrap(), [b_id]);
     assert!(!has(&t.a, 2));
+    assert_eq!(t.a.diverged_members().unwrap(), [b_id]);
 }
