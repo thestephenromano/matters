@@ -403,7 +403,7 @@ async fn the_tools_say_whether_they_read_add_or_change_and_describe_their_result
     // Each tool's read-only, destructive and idempotent hints. Canceling
     // and finishing close work the user meant to do, so a client asks
     // first; nothing is open-world.
-    let expected: [(&str, bool, bool, bool); 13] = [
+    let expected: [(&str, bool, bool, bool); 14] = [
         ("add_heading", false, false, false),
         ("add_project", false, false, false),
         ("add_task", false, false, false),
@@ -411,6 +411,7 @@ async fn the_tools_say_whether_they_read_add_or_change_and_describe_their_result
         ("find", true, false, true),
         ("finish_projects", false, true, false),
         ("get", true, false, true),
+        ("plan_today", false, false, false),
         ("reorder", false, false, true),
         ("show_view", true, false, true),
         ("update_checklist_items", false, false, true),
@@ -1454,6 +1455,164 @@ async fn organising_needs_the_organise_permission_and_a_live_token() {
         for (tool, args) in &tools {
             let why = refusal(&client, tool, args.clone()).await;
             assert!(why.contains(expected), "{tool} with {expected}: {why}");
+        }
+        client.cancel().await.unwrap();
+    }
+    assert_eq!(state(&Database::open(&world.db).unwrap()), before);
+}
+
+/// Today's tasks, each with its section, as a view or a plan gives them.
+fn day(items: &Value) -> Vec<(String, Option<String>)> {
+    items
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["kind"] == "task")
+        .map(|i| {
+            (
+                i["id"].as_str().unwrap().to_owned(),
+                i["section"].as_str().map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plan_today_previews_the_day_then_makes_it_as_one_step() {
+    let world = world();
+    let client = client(&world, Some(&world.organiser)).await;
+    let today = read(&client, "show_view", json!({ "view": "today" })).await;
+    let before = state(&Database::open(&world.db).unwrap());
+    let plan = |apply: bool| {
+        json!({
+            "revision": today["revision"],
+            // The Inbox task brought in first; the evening task out.
+            "today": ["inbox-1", "today-1"],
+            "evening": ["later-1"],
+            "moves": [{ "id": "evening-1", "to": "tomorrow" }],
+            "reminders": [{ "id": "today-1", "at": "9:30" }],
+            "apply": apply,
+        })
+    };
+
+    let previewed = read(&client, "plan_today", plan(false)).await;
+    assert_eq!(previewed["applied"], false);
+    let evening = Some("evening".to_owned());
+    assert_eq!(
+        day(&previewed["items"]),
+        [
+            ("inbox-1".to_owned(), None),
+            ("today-1".to_owned(), None),
+            ("later-1".to_owned(), evening)
+        ]
+    );
+    // The calendar's events are there to plan around, untouched.
+    assert_eq!(previewed["items"][0]["kind"], "event");
+    assert_eq!(state(&Database::open(&world.db).unwrap()), before);
+    assert_eq!(world.log.count("changed"), 0, "a preview reloads nothing");
+
+    // The same plan, made: exactly the Today previewed, shown at once.
+    let made = read(&client, "plan_today", plan(true)).await;
+    assert_eq!(made["applied"], true);
+    assert_eq!(made["revision"], previewed["revision"]);
+    assert_eq!(made["items"], previewed["items"]);
+    let now = read(&client, "show_view", json!({ "view": "today" })).await;
+    assert_eq!(
+        (&now["revision"], &now["items"]),
+        (&made["revision"], &made["items"])
+    );
+    assert_eq!(world.log.count("changed"), 1, "the window is told once");
+    let reminded = &day_item(&made["items"], "today-1")["reminder"];
+    assert_eq!(reminded, "09:30");
+    client.cancel().await.unwrap();
+    undo_the_one_action(&world, &before);
+}
+
+fn day_item<'a>(items: &'a Value, id: &str) -> &'a Value {
+    items
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == id)
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stale_or_refused_plan_changes_nothing_and_says_which_part() {
+    let world = world();
+    let client = client(&world, Some(&world.organiser)).await;
+    let today = read(&client, "show_view", json!({ "view": "today" })).await;
+    let revision = today["revision"].clone();
+    let before = state(&Database::open(&world.db).unwrap());
+    let cases = [
+        (
+            json!({ "revision": "0123", "today": ["inbox-1"], "apply": true }),
+            "StaleRevision",
+        ),
+        (
+            json!({ "revision": revision, "moves": [{ "id": "evening-1", "to": "fri 9am" }],
+                "apply": true }),
+            "moves[0] (evening-1): When \"fri 9am\": Not a date",
+        ),
+        (
+            // A move to a day that is today keeps the task there.
+            json!({ "revision": revision, "moves": [{ "id": "evening-1", "to": "2026-11-30" }],
+                "apply": true }),
+            "moves[0] (evening-1): \"2026-11-30\" keeps it on Today",
+        ),
+        (
+            json!({ "revision": revision, "today": ["inbox-1", "nowhere"], "apply": false }),
+            "today[1] (nowhere): ",
+        ),
+        (
+            json!({ "revision": revision, "reminders": [{ "id": "today-1", "at": "25:00" }],
+                "apply": true }),
+            "reminders[0] (today-1): reminder \"25:00\": Not a time",
+        ),
+        (
+            json!({ "revision": revision, "today": ["today-1"], "evening": ["today-1"],
+                "apply": true }),
+            "today-1 is in both `today` and `evening`",
+        ),
+        (
+            json!({ "revision": revision, "apply": true }),
+            "give at least one change to Today",
+        ),
+    ];
+    for (args, says) in cases {
+        let why = refusal(&client, "plan_today", args).await;
+        assert!(why.contains(says), "{says}: {why}");
+    }
+    client.cancel().await.unwrap();
+    assert_eq!(state(&Database::open(&world.db).unwrap()), before);
+    assert_eq!(world.log.count("changed"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn planning_needs_read_and_organise_and_a_live_token() {
+    let world = world();
+    let before = state(&Database::open(&world.db).unwrap());
+    let (forged, _) = matters_automation::Token::generate().unwrap();
+    let cases: [(Option<&str>, &str); 5] = [
+        (Some(&world.reader), "does not have the Organise permission"),
+        (Some(&world.writer), "does not have the Read permission"),
+        (Some(&world.revoked), "RevokedToken"),
+        (Some(forged.as_str()), "allow the client"),
+        (None, "MATTERS_TOKEN is not set"),
+    ];
+    for (token, expected) in cases {
+        let client = client(&world, token).await;
+        for apply in [false, true] {
+            // The reader can read Today's revision; the others plan blind.
+            let revision = match token {
+                Some(t) if t == world.reader => {
+                    read(&client, "show_view", json!({ "view": "today" })).await["revision"].clone()
+                }
+                _ => json!("0123"),
+            };
+            let args = json!({ "revision": revision, "today": ["inbox-1"], "apply": apply });
+            let why = refusal(&client, "plan_today", args).await;
+            assert!(why.contains(expected), "{expected}: {why}");
         }
         client.cancel().await.unwrap();
     }

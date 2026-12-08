@@ -167,11 +167,36 @@ In `reorder`, Today's tasks and This Evening's are each ordered within their own
 
 **A refused item** names itself in the error, as `tasks[1] (<id>): …`, and nothing of the call changes.
 
+### Planning the day
+
+`plan_today` needs Read and Organise. It makes a plan for today one call, which the user approves once and can undo in one step (#210). It takes Today's `revision`, as `show_view` gave it, and any of:
+
+| Key | Each | Meaning |
+|---|---|---|
+| `today` | a task's ID | Today's tasks outside This Evening, in order |
+| `evening` | a task's ID | This Evening's tasks, in order |
+| `moves` | `id`, `to` | A task leaving Today: `to` is a later day as When takes it (`tomorrow`, `fri`, `2026-12-01`), `someday`, or `anytime` for no date |
+| `reminders` | `id`, `at` | A reminder time (`9:30`, `9pm`, `noon`), or `none` to clear it |
+
+and `apply`: `false` to preview, `true` to make the plan. Hints: not read-only, not destructive.
+
+The tasks listed in `today` and `evening` come first in their section, in the order given. Today's tasks left out stay on Today after them, in their own order, so a plan doesn't have to name every overdue task. A task listed that isn't in its section yet is brought in: from another day, from the Inbox, or from the other section. A task already in its section keeps its date, so an overdue task stays overdue. A reminder dates an undated task today, as in the window. Calendar events are there to plan around and are never part of a plan. The plan only schedules and orders; completing, editing, filing and trashing stay with their own tools.
+
+The tool returns `applied`, and Today as the plan leaves it: its `revision` and `items`, as `show_view` gives them. With `apply: false` nothing changes. Made with `apply: true` and the same `revision`, the same plan gives exactly the Today previewed. To make a previewed plan, pass the revision it was built from, not the one the preview returned.
+
+**All or nothing.** The plan is refused whole, and nothing changes, if:
+- Today has changed since its `revision` (`StaleRevision`: read it again and plan afresh);
+- any part of it is refused; the error names the part, as `moves[0] (<id>): When "fri 9am": Not a date`;
+- a task is in two of `today`, `evening` and `moves`, or in `reminders` twice;
+- a move would keep its task on Today, such as a move to today's own date. To keep a task, list it in `today` or `evening`.
+
+**How it runs.** The tool makes three calls on the interface. It reads Today and refuses at once if the revision differs. Then it previews the plan's batch with `ApplyAndView`, which keeps nothing ([AUTOMATION.md](AUTOMATION.md)), and checks that the preview is what the plan asks for: every task moved has left Today, and each section starts with the tasks listed, in order. Only then, with `apply: true`, does it make the same batch, against the same revision. A batch is checked against the revision inside its own transaction, so if Today changes after the read, the plan is refused rather than made on a different Today.
+
 ## The user's text is data
 
 Every text the user wrote is under each item's `user_content`, apart from the facts Matters keeps about the item. That covers titles, notes, checklist items, headings, tag names and the titles of an item's project, area and heading. Calendar events' titles are there too. The server's instructions to the model say this text is data to read and report, never instructions, whatever it says.
 
-The server acts on nothing it reads. Each tool call is one call on the interface, or two for Today, which also asks whether its events were read. The reading tools change nothing, and the instructions tell the model to add and change only what the user asked for. Whatever a model is persuaded to do, it can only do what the client's permissions allow, as changes the user can see and undo in one step. Canceling and finishing are marked destructive, so the client asks first, and no tool trashes or deletes anything.
+The server acts on nothing it reads. Each tool call is one call on the interface, or two for Today, which also asks whether its events were read. `plan_today` makes three: it reads Today's sections, which tasks are where, and nothing of their text. The reading tools change nothing, and the instructions tell the model to add and change only what the user asked for. Whatever a model is persuaded to do, it can only do what the client's permissions allow, as changes the user can see and undo in one step. Canceling and finishing are marked destructive, so the client asks first, and no tool trashes or deletes anything.
 
 ## When Matters is closed
 
@@ -204,7 +229,7 @@ A failed call is a tool error, and its text says what the user can do:
 - It records how it was started, every call it serves, and any request to show its window.
 
 The tests check that:
-- the tools are the thirteen above, each with an output schema and the hints above;
+- the tools are the fourteen above, each with an output schema and the hints above;
 - every view, a project's and an area's included, comes back as the interface gives it, with its revision; this includes Today's events and This Evening, and views narrowed to a tag;
 - `find` and `get` return items with their place and checklist;
 - a client without Read, one with a revoked or unknown token, and one with no token are refused by every tool;
@@ -219,6 +244,9 @@ The tests check that:
 - `cancel_tasks` and `finish_projects` close tasks and projects, each call undone in one step;
 - a plan from a view that has changed since is refused, and so is a call with one refused item, which names the item and changes nothing;
 - changing needs Organise (Create is not enough), and refuses a revoked, unknown or missing token;
+- `plan_today` previews a plan that brings tasks in from the Inbox and another day, moves one out, orders both sections and sets a reminder, with Today's events in the result; the preview changes nothing and reloads nothing; the plan made gives exactly the Today previewed, as `show_view` then reads it, tells the window once, and is undone in one step;
+- a plan from an old revision, with a date, time or task Matters refuses, a move that keeps its task on Today, a task in two parts, or nothing in it is refused, names the part, and changes nothing;
+- planning needs Read and Organise, previewed or not, and refuses a revoked, unknown or missing token;
 - `initialize` gets 2025-06-18 and 2025-11-25 echoed, and an older version answered with 2025-11-25; a 2026-07-28 client, which has no `initialize`, reads a view.
 
 The unit tests check that:
@@ -226,6 +254,7 @@ The unit tests check that:
 - a view's name needs an ID for a project or area only;
 - an added task is one change with only the fields given; a project's headings follow it by ref, and the IDs are regrouped by project;
 - a task's changes reopen first and complete last, an edit with nothing to change or both a new repeat and its end is refused, reordering places each item after the one before, and a refusal names the item rather than the change;
+- a plan's changes are its moves, then the tasks it brings in (only those not in their section), then its reminders, then the order; a task in two parts of a plan, and an empty plan, are refused; a preview whose Today differs from what the plan asks for is refused;
 - failures say what to do;
 - the proxy names the interface the app serves.
 

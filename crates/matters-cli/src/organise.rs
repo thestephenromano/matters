@@ -290,7 +290,7 @@ pub struct Batch {
 }
 
 impl Batch {
-    fn push(&mut self, item: &str, change: Change) {
+    pub(crate) fn push(&mut self, item: &str, change: Change) {
         self.changes.push(change);
         self.items.push(item.to_owned());
     }

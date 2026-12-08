@@ -37,6 +37,18 @@ trait Automation1 {
     fn get(&self, token: &str, id: &str) -> zbus::Result<Item>;
     fn list_projects(&self, token: &str) -> zbus::Result<Vec<Item>>;
     fn list_areas(&self, token: &str) -> zbus::Result<Vec<Item>>;
+    #[allow(clippy::type_complexity)]
+    fn apply_and_view(
+        &self,
+        token: &str,
+        changes: Vec<std::collections::HashMap<String, zbus::OwnedVariant>>,
+        options: std::collections::HashMap<String, zbus::OwnedVariant>,
+        view: &str,
+    ) -> zbus::Result<(
+        Vec<std::collections::HashMap<String, zbus::OwnedVariant>>,
+        String,
+        Vec<Item>,
+    )>;
 }
 
 struct Fixture {
@@ -510,7 +522,7 @@ fn every_method_refuses_a_missing_unknown_or_revoked_token_and_a_missing_permiss
     ];
     for (token, expected) in cases {
         let expected = format!("{ERROR}.{expected}");
-        let calls: [(&str, zbus::Result<()>); 7] = [
+        let calls: [(&str, zbus::Result<()>); 8] = [
             (
                 "CalendarState",
                 zbus::block_on(p.calendar_state(token)).map(drop),
@@ -530,6 +542,13 @@ fn every_method_refuses_a_missing_unknown_or_revoked_token_and_a_missing_permiss
                 zbus::block_on(p.list_projects(token)).map(drop),
             ),
             ("ListAreas", zbus::block_on(p.list_areas(token)).map(drop)),
+            // It returns a view, so it needs Read before any change's
+            // own permission.
+            (
+                "ApplyAndView",
+                zbus::block_on(p.apply_and_view(token, Vec::new(), Default::default(), "today"))
+                    .map(drop),
+            ),
         ];
         for (method, result) in calls {
             assert_eq!(error_name(result), expected, "{method} with {token:?}");

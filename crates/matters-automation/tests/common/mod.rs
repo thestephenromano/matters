@@ -25,6 +25,13 @@ pub trait Automation1 {
     fn get_view(&self, token: &str, view: &str) -> zbus::Result<(String, Vec<Item>)>;
     fn get(&self, token: &str, id: &str) -> zbus::Result<Item>;
     fn apply(&self, token: &str, changes: Vec<Dict>, options: Dict) -> zbus::Result<Vec<Dict>>;
+    fn apply_and_view(
+        &self,
+        token: &str,
+        changes: Vec<Dict>,
+        options: Dict,
+        view: &str,
+    ) -> zbus::Result<(Vec<Dict>, String, Vec<Item>)>;
 }
 
 pub struct Fixture {
@@ -149,6 +156,17 @@ impl Fixture {
         options: Dict,
     ) -> zbus::Result<Vec<Dict>> {
         zbus::block_on(self.proxy().apply(token, changes, options))
+    }
+
+    /// `ApplyAndView`: the batch's results, and `view` as it leaves it.
+    pub fn apply_and_view_as(
+        &self,
+        token: &str,
+        changes: Vec<Dict>,
+        options: Dict,
+        view: &str,
+    ) -> zbus::Result<(Vec<Dict>, String, Vec<Item>)> {
+        zbus::block_on(self.proxy().apply_and_view(token, changes, options, view))
     }
 
     pub fn apply(&self, changes: Vec<Dict>) -> zbus::Result<Vec<Dict>> {

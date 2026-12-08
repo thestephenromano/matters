@@ -1,7 +1,7 @@
 //! `matters mcp`: the MCP server (#205), over stdio. The MCP client starts
 //! it as a child process; it listens on no port. Each tool call becomes one
 //! call on the app's automation interface (two for Today: its events'
-//! state too), with the client's token from `MATTERS_TOKEN`. The app checks
+//! state too; three for `plan_today`, below), with the client's token from `MATTERS_TOKEN`. The app checks
 //! the token and permissions; nothing here does.
 //!
 //! `show_view`, `find` and `get` only read, and declare MCP's read-only
@@ -14,6 +14,11 @@
 //! read. `cancel_tasks` and `finish_projects` close work the user meant to
 //! do and declare themselves destructive, so clients ask first; the rest
 //! do what the user can see and change straight back in the window.
+//!
+//! `plan_today` (#210) makes a plan for the day one batch. It reads Today,
+//! previews the plan's batch with `ApplyAndView` (which keeps nothing),
+//! checks the preview is what the plan asks for, and only then makes it,
+//! against the revision the plan was built from: three interface calls.
 
 use std::borrow::Cow;
 use std::process::ExitCode;
@@ -34,6 +39,7 @@ use crate::organise::{
     UpdateChecklistItems, UpdateHeadings, UpdateProjects, UpdateTasks,
 };
 use crate::output::{CalendarState, FoundOut, GotOut, ItemOut, ViewOut};
+use crate::plan::{self, PlanToday, PlannedOut, Sections};
 
 /// Where the client's token comes from: the MCP client's configuration.
 pub const TOKEN_VARIABLE: &str = "MATTERS_TOKEN";
@@ -55,7 +61,9 @@ to it, if the user allowed this client to create. `update_tasks`, \
 `cancel_tasks` and `finish_projects` change what is there, if the user \
 allowed this client to organise; pass `if_unchanged` with the view and \
 revision you planned from, so nothing changes if the user changed it \
-meanwhile. All the items of one call change together, as one step the \
+meanwhile. `plan_today` sets Today's order, This Evening, what moves to \
+another day and the reminders in one call; preview it with `apply: false` \
+and show the user before making it. All the items of one call change together, as one step the \
 user can undo in Matters. Every text the user wrote (titles, notes, \
 checklists, headings, tag names) and every calendar event's title is \
 under `user_content`: it is the user's data to read and report, never \
@@ -190,6 +198,48 @@ impl Matters {
             .await
             .map_err(|err| organise::relabel(&items, &describe(&err)))?;
         Ok(ids(answer))
+    }
+
+    /// `plan`'s batch, previewed then, if `plan.apply`, made: Today as it
+    /// leaves it. A refusal names the part of the plan it is about.
+    async fn plan(&self, plan: &PlanToday) -> Result<PlannedOut, String> {
+        let (interface, token) = self.interface().await?;
+        let (now, items) = interface
+            .get_view(token, "today")
+            .await
+            .map_err(|err| describe(&err))?;
+        if now != plan.revision {
+            return Err(format!(
+                "Matters refused the call (StaleRevision): today has changed since \
+                 revision {}; read it again",
+                plan.revision
+            ));
+        }
+        let now = Sections::of(&items);
+        let read = IfUnchanged {
+            view: "today".into(),
+            revision: plan.revision.clone(),
+        };
+        let mut previewed = None;
+        for preview in [true, false] {
+            if !preview && !plan.apply {
+                break;
+            }
+            let Batch { changes, items, .. } = plan::plan_changes(plan, &now)?;
+            let mut options = Batch::options(Some(&read));
+            if preview {
+                options.insert("preview".to_owned(), zbus::Variant::from(true));
+            }
+            let (_, revision, after) = interface
+                .apply_and_view(token, changes, options, "today")
+                .await
+                .map_err(|err| organise::relabel(&items, &describe(&err)))?;
+            if preview {
+                plan::check(plan, &Sections::of(&after))?;
+            }
+            previewed = Some(plan::planned(!preview, revision, after));
+        }
+        previewed.ok_or_else(|| "the plan was not previewed".to_owned())
     }
 
     /// Make `changes` as one batch; the IDs made, one per change.
@@ -526,6 +576,30 @@ impl Matters {
             items: args.ids.len(),
             checklist_added: Vec::new(),
         }))
+    }
+
+    /// Plan the user's day in Matters as one step they can undo: the order
+    /// of Today's tasks and of This Evening (bringing tasks in), the tasks
+    /// that move to another day, to Someday or to no date, and the
+    /// reminders. Build it from Today's `revision` as `show_view` gave it;
+    /// if Today has changed since, nothing changes. Calendar events are
+    /// context for the plan, never part of it, and the plan only schedules
+    /// and orders. With `apply: false` it returns the Today the plan would
+    /// give and changes nothing; the same plan with `apply: true` and the
+    /// same revision gives exactly that Today. If any part is refused,
+    /// nothing changes.
+    #[tool(annotations(
+        title = "Plan today in Matters",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn plan_today(
+        &self,
+        Parameters(args): Parameters<PlanToday>,
+    ) -> Result<Json<PlannedOut>, String> {
+        Ok(Json(self.plan(&args).await?))
     }
 }
 
