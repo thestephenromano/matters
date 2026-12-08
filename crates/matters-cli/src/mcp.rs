@@ -15,6 +15,11 @@
 //! do and declare themselves destructive, so clients ask first; the rest
 //! do what the user can see and change straight back in the window.
 //!
+//! `add_area` and `update_areas` (#208) add, rename and tag areas, which
+//! needs the Areas permission; `reorder` orders them and `update_projects`
+//! files projects in them. They change nothing the user can't change
+//! straight back, so they are not destructive either.
+//!
 //! `plan_today` (#210) makes a plan for the day one batch. It reads Today,
 //! previews the plan's batch with `ApplyAndView` (which keeps nothing),
 //! checks the preview is what the plan asks for, and only then makes it,
@@ -29,6 +34,7 @@ use rmcp::schemars::{self, JsonSchema};
 use rmcp::{tool, tool_handler, tool_router, ServerHandler, ServiceExt};
 use serde::Deserialize;
 
+use crate::areas::{self, AddAreas, UpdateAreas};
 use crate::bus::{describe, ids, made, Automation1Proxy};
 use crate::create::{
     heading_changes, project_changes, projects_added, task_changes, AddHeadings, AddProjects,
@@ -59,7 +65,9 @@ as its window shows it. `add_task`, `add_project` and `add_heading` add \
 to it, if the user allowed this client to create. `update_tasks`, \
 `update_projects`, `update_headings`, `update_checklist_items`, `reorder`, \
 `cancel_tasks` and `finish_projects` change what is there, if the user \
-allowed this client to organise; pass `if_unchanged` with the view and \
+allowed this client to organise. `add_area` and `update_areas` add, \
+rename and tag areas, and `reorder` orders them, if the user allowed this \
+client to manage areas; pass `if_unchanged` with the view and \
 revision you planned from, so nothing changes if the user changed it \
 meanwhile. `plan_today` sets Today's order, This Evening, what moves to \
 another day and the reminders in one call; preview it with `apply: false` \
@@ -470,7 +478,8 @@ impl Matters {
     }
 
     /// Change projects in Matters, all together as one step the user can
-    /// undo: title, notes, When, deadline and tags; reopen finished ones.
+    /// undo: title, notes, When, deadline, tags and the area they are
+    /// filed in; reopen finished ones.
     #[tool(annotations(
         title = "Change projects in Matters",
         read_only_hint = false,
@@ -558,7 +567,8 @@ impl Matters {
     /// Put items in Matters in order, as dragging them in the window does,
     /// all together as one step the user can undo: tasks within a list
     /// (Today with This Evening, the Inbox, a project or an area), a
-    /// project's headings, an area's projects, or a task's checklist.
+    /// project's headings, an area's projects, the sidebar's areas (which
+    /// needs the Areas permission), or a task's checklist.
     #[tool(annotations(
         title = "Reorder items in Matters",
         read_only_hint = false,
@@ -574,6 +584,46 @@ impl Matters {
         self.organise(batch, args.if_unchanged.as_ref()).await?;
         Ok(Json(OrganisedOut {
             items: args.ids.len(),
+            checklist_added: Vec::new(),
+        }))
+    }
+
+    /// Add areas to Matters, last in the sidebar, each with any tags (new
+    /// ones are made), all together as one step the user can undo, and
+    /// return their IDs. Needs the Areas permission.
+    #[tool(annotations(
+        title = "Add areas to Matters",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn add_area(
+        &self,
+        Parameters(args): Parameters<AddAreas>,
+    ) -> Result<Json<AddedOut>, String> {
+        let ids = self.add(areas::add_changes(&args.areas)?).await?;
+        Ok(Json(AddedOut { ids }))
+    }
+
+    /// Rename areas in Matters and change their tags, all together as one
+    /// step the user can undo. Needs the Areas permission. `reorder`
+    /// orders areas; `update_projects` files projects in them.
+    #[tool(annotations(
+        title = "Change areas in Matters",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = false,
+        open_world_hint = false
+    ))]
+    async fn update_areas(
+        &self,
+        Parameters(args): Parameters<UpdateAreas>,
+    ) -> Result<Json<OrganisedOut>, String> {
+        let batch = areas::update_changes(&args.areas)?;
+        self.organise(batch, args.if_unchanged.as_ref()).await?;
+        Ok(Json(OrganisedOut {
+            items: args.areas.len(),
             checklist_added: Vec::new(),
         }))
     }

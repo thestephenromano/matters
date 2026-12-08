@@ -725,3 +725,41 @@ fn a_reorder_alone_is_one_step_to_undo() {
     assert_eq!(order(&f), before);
     let _ = (heading, item);
 }
+
+#[test]
+fn areas_made_renamed_tagged_ordered_and_filed_into_undo_in_one_step() {
+    let f = fixture();
+    let [area, ..] = setting(&f);
+    let work = uuid(40);
+    f.db.create_area(&Area::new(&work, "Work", 1.0)).unwrap();
+    let loose = uuid(41);
+    f.db.create_project(&Project::new(&loose, "Taxes", 2.0))
+        .unwrap();
+    let order = |f: &Fixture| -> Vec<String> {
+        f.db.list_areas()
+            .unwrap()
+            .into_iter()
+            .map(|a| a.id)
+            .collect()
+    };
+    let before = order(&f);
+    undoes(
+        &f,
+        vec![
+            with(
+                dict(&[("op", "create_area"), ("title", "Errands")]),
+                "tags",
+                strings(&["Weekly"]),
+            ),
+            dict(&[("op", "rename_area"), ("id", &area), ("title", "House")]),
+            dict(&[("op", "tag"), ("id", &area), ("tag", "errand")]),
+            dict(&[
+                ("op", "move"),
+                ("id", &loose),
+                ("to", &format!("area:{work}")),
+            ]),
+            dict(&[("op", "place"), ("id", &work)]),
+        ],
+    );
+    assert_eq!(order(&f), before, "the areas' order goes back too");
+}

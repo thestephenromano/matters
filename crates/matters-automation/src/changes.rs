@@ -89,6 +89,7 @@ pub(crate) enum Op {
     },
     CreateArea {
         title: String,
+        tags: Vec<String>,
     },
     Update {
         id: Target,
@@ -290,6 +291,7 @@ impl Change {
             },
             "create_area" => Op::CreateArea {
                 title: f.required("title")?,
+                tags: f.strings("tags")?,
             },
             "update" => Op::Update {
                 id: f.required_target("id")?,
@@ -358,15 +360,19 @@ impl Change {
         Ok(Change { op, reference })
     }
 
-    /// The permission this change needs, besides any the item it names
-    /// turns out to need (an area's trash needs Areas too).
-    pub fn needs(&self) -> Permission {
+    /// The permissions this change may need, checked before anything
+    /// changes: the client needs one of them. Where it is more than one,
+    /// the item named decides which, once the batch finds it: tagging or
+    /// ordering an area needs Areas, any other item Organise (#208). An
+    /// area's trash needs Areas too.
+    pub fn needs(&self) -> &'static [Permission] {
         match self.op {
             Op::CreateTask { .. } | Op::CreateProject { .. } | Op::CreateHeading { .. } => {
-                Permission::Create
+                &[Permission::Create]
             }
-            Op::CreateArea { .. } | Op::RenameArea { .. } => Permission::Areas,
-            Op::Trash { .. } => Permission::Trash,
+            Op::CreateArea { .. } | Op::RenameArea { .. } => &[Permission::Areas],
+            Op::Trash { .. } => &[Permission::Trash],
+            Op::Place { .. } | Op::Tag { .. } => &[Permission::Organise, Permission::Areas],
             // A checklist item is part of the task it is added to: adding
             // one changes that task (#207).
             Op::AddChecklistItem { .. }
@@ -374,9 +380,7 @@ impl Change {
             | Op::Finish { .. }
             | Op::Reopen { .. }
             | Op::Move { .. }
-            | Op::Place { .. }
-            | Op::Tag { .. }
-            | Op::Check { .. } => Permission::Organise,
+            | Op::Check { .. } => &[Permission::Organise],
         }
     }
 }
@@ -386,8 +390,14 @@ pub(crate) struct Run {
     pub today: Date,
     /// What each `ref` named so far stands for.
     pub refs: BTreeMap<String, String>,
-    /// May the client change areas: trashing one needs Areas too.
+    /// May the client change areas: tagging, ordering or trashing one
+    /// needs Areas.
     pub areas: bool,
+    /// May the client change other existing items: tagging or ordering
+    /// one needs Organise.
+    pub organise: bool,
+    /// The client's name, for a refusal.
+    pub client: String,
 }
 
 /// What a typed When or deadline means. A numeric date that month-first
@@ -566,6 +576,7 @@ impl Run {
                     .map(|p| p.id)
                     .collect()
             }
+            (Kind::Area, None) => w.list_areas()?.into_iter().map(|a| a.id).collect(),
             _ => Vec::new(),
         })
     }
@@ -650,6 +661,23 @@ impl Run {
             return Ok(Kind::ChecklistItem);
         }
         Err(Error::NotFound(format!("no item has the ID {id:?}")))
+    }
+
+    /// Refuse a change to an item of `kind` the client may not change:
+    /// an area needs Areas, anything else Organise (#208).
+    fn may_change(&self, kind: Kind) -> Result<()> {
+        let (allowed, needs) = match kind {
+            Kind::Area => (self.areas, Permission::Areas),
+            _ => (self.organise, Permission::Organise),
+        };
+        match allowed {
+            true => Ok(()),
+            false => Err(Error::PermissionDenied(format!(
+                "{} does not have the {} permission",
+                self.client,
+                needs.name()
+            ))),
+        }
     }
 
     fn not(&self, kind: Kind, op: &str, id: &str) -> Error {
@@ -842,9 +870,10 @@ impl Run {
                 ))?;
                 Some(id)
             }
-            Op::CreateArea { title } => {
+            Op::CreateArea { title, tags } => {
                 let id = new_id();
                 w.add_area(&mut Area::new(&id, title.as_str(), 0.0))?;
+                self.tag_new(w, Tagged::Area(&id), tags)?;
                 Some(id)
             }
             Op::Update {
@@ -1020,7 +1049,9 @@ impl Run {
                 let id = self.id(id)?;
                 let after = after.as_ref().map(|a| self.id(a)).transpose()?;
                 let after = after.as_deref();
-                match (self.kind(w, &id)?, view) {
+                let kind = self.kind(w, &id)?;
+                self.may_change(kind)?;
+                match (kind, view) {
                     (Kind::Task, Some(view)) => {
                         let view = self.task_list(view)?;
                         w.place_task(&view, self.today, &id, after)?
@@ -1038,7 +1069,8 @@ impl Run {
                         let area = w.query().project(&id)?.and_then(|p| p.area_id);
                         w.place_project_in_area(&id, area.as_deref(), after)?
                     }
-                    (Kind::Area, _) => return Err(self.not(Kind::Area, "place", &id)),
+                    // Among the sidebar's areas.
+                    (Kind::Area, None) => w.place_area(&id, after)?,
                     (kind, Some(_)) => {
                         return Err(invalid(format!(
                             "\"view\" is for tasks; a {} is placed among its own",
@@ -1050,8 +1082,10 @@ impl Run {
             }
             Op::Tag { id, tag, on } => {
                 let id = self.id(id)?;
+                let kind = self.kind(w, &id)?;
+                self.may_change(kind)?;
                 let tag = self.tag_id(w, tag)?;
-                let item = match self.kind(w, &id)? {
+                let item = match kind {
                     Kind::Task => Tagged::Task(&id),
                     Kind::Project => Tagged::Project(&id),
                     Kind::Area => Tagged::Area(&id),

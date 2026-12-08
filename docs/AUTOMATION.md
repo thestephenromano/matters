@@ -45,8 +45,8 @@ Every call carries the caller's client token as its first argument. Each client 
 |---|---|
 | Read | Views, find and get |
 | Create | Adding tasks, projects and headings |
-| Organise | Changing, scheduling, completing, moving and ordering items, and adding to a task's checklist |
-| Areas | Creating, renaming and ordering areas |
+| Organise | Changing, scheduling, completing, moving and ordering items other than areas, filing projects in areas, and adding to a task's checklist |
+| Areas | Creating, renaming, tagging and ordering areas (#208) |
 | Trash | Moving items to the Trash and putting them back (an area needs Areas too) |
 
 The rules for tokens:
@@ -188,14 +188,14 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 | `create_project` | Create | `title`; optional `notes`, `when`, `deadline`, `tags` (as), `area_id` |
 | `create_heading` | Create | `project_id`, `title` |
 | `add_checklist_item` | Organise | `task_id`, `title`. It goes last in the checklist. |
-| `create_area` | Areas | `title` |
+| `create_area` | Areas | `title`; optional `tags` (as). It goes last in the sidebar. |
 | `rename_area` | Areas | `id`, `title` |
 | `update` | Organise | `id` of a task or project, with any of `title`, `notes`, `when` and `deadline`; for a task also `reminder`, `repeat` and `paused` (b). `id` of a heading or checklist item, with `title`. |
 | `complete`, `cancel` | Organise | `id`. A project needs `open_tasks`: `complete` or `cancel`, for its open tasks. |
 | `reopen` | Organise | `id` of a finished task or project |
 | `move` | Organise | `id`, `to`: a task goes to `inbox`, `area:<id>` or `project:<id>` (with `heading_id`); a project to `area:<id>` or `none`; a heading, with the tasks under it, to `project:<id>`, last among its headings |
-| `place` | Organise | `id`, optional `after`: the item it follows. Without `after` it goes first. A task needs `view`, the list it is ordered in: `inbox`, `today`, `project:<id>` or `area:<id>`. A heading is ordered in its project, a project among its area's projects (or those in no area), and a checklist item in its task's checklist. |
-| `tag`, `untag` | Organise | `id` of a task, project or area; `tag`, an existing tag's name |
+| `place` | Organise; Areas for an area | `id`, optional `after`: the item it follows. Without `after` it goes first. A task needs `view`, the list it is ordered in: `inbox`, `today`, `project:<id>` or `area:<id>`. A heading is ordered in its project, a project among its area's projects (or those in no area), an area among the sidebar's areas, and a checklist item in its task's checklist. |
+| `tag`, `untag` | Organise; Areas for an area | `id` of a task, project or area; `tag`, an existing tag's name |
 | `check` | Organise | `id` of a checklist item; optional `done` (b, default true) |
 | `trash`, `restore` | Trash | `id` of a task, project or area. An area needs Areas too. |
 
@@ -210,6 +210,8 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 **Repeats.** `repeat` is a rule as JSON: `every` (1 to 999, default 1), `frequency`, and optionally `after_completion` (default false), `until` (a day, as `deadline` takes it) and `count` (how many times in all, at least 1). `frequency` is one of `{"kind": "daily"}`, `{"kind": "weekly", "days": [1, 4]}` (1 is Monday), `{"kind": "monthly_on_day", "day": 15}` (-1 for the last), `{"kind": "monthly_on_weekday", "nth": 2, "weekday": 2}` (`nth` -1 for the last) or `{"kind": "yearly", "month": 3, "day": 1}`. The rule starts on the task's date, or today for a task with none, as the window's repeat editor does, and is checked as the editor checks it: `repeat: a weekly repeat needs at least one day`. Other keys are refused. In `update` (#207), `repeat` replaces a task's rule or, as `none`, ends it, and `paused` pauses or resumes it. A new rule keeps the old one's pause unless `paused` is given, as in the window's editor. `paused` on a task that doesn't repeat is refused. Giving a task a rule takes it from the other tasks of its series, as the window does.
 
 **Order.** `place` orders an item as dragging it in the window does. Today's tasks and This Evening's are each ordered within their own section, so `after` must be in the same one; `when` moves a task between them. A task placed past a heading in a project is filed under it, as in the window. Each item an operation doesn't apply to is refused: a heading has no `when`, a checklist item can't be tagged, and so on.
+
+**Areas and Organise.** A change to an area (making, renaming, tagging, ordering or trashing one) needs Areas; `tag`, `untag` and `place` on any other item need Organise (#208). Which one an item needs is settled when the batch finds the item, so before the batch a client needs at least one of the two, and is refused otherwise, without the batch looking for the item. Filing a project in an area, or taking it out (`move`), changes the project, so it needs Organise, as moving a task into an area does.
 
 **The Links client** (`matters://` links, #69) never trashes or restores anything and never changes areas, whatever it was allowed.
 
@@ -284,7 +286,8 @@ There is no method to undo over the interface: undoing an agent's action is the 
 - a batch with one refused change, or refused while parsing, leaves every view as it was, and doesn't reload the window;
 - a stale revision refuses the batch;
 - each change's own permission, an area's trash needing Areas, and Read for a revision check;
-- the Links client's limits;
+- areas made with tags, renamed, tagged and ordered by a client with Areas alone; tagging or ordering an area refused without Areas, and any other item without Organise; a client with neither refused before its item is looked for;
+- the Links client's limits, every change to an area included;
 - refusal of a missing, unknown or revoked token;
 - retried requests, and request IDs being each client's own;
 - the limits on changes and options;

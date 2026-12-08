@@ -3,9 +3,11 @@
 `matters mcp` is an MCP server. With it, an MCP client such as Claude Desktop or Claude Code can do the following, whether Matters is running or closed:
 - read every Matters view, find items and read them;
 - if the user allows it, add tasks, projects and headings ([#206](https://github.com/thestephenromano/matters/issues/206));
-- if the user allows it, change, complete, reschedule, move and reorder tasks, projects, headings and checklist items ([#207](https://github.com/thestephenromano/matters/issues/207)).
+- if the user allows it, change, complete, reschedule, move and reorder tasks, projects, headings and checklist items ([#207](https://github.com/thestephenromano/matters/issues/207));
+- if the user allows it, plan the day in one call ([#210](https://github.com/thestephenromano/matters/issues/210));
+- if the user allows it, add, rename, tag and order areas ([#208](https://github.com/thestephenromano/matters/issues/208)).
 
-Tools for areas and the Trash come in later child issues of [#197](https://github.com/thestephenromano/matters/issues/197).
+Tools for the Trash come in a later child issue of [#197](https://github.com/thestephenromano/matters/issues/197).
 
 How it was chosen is recorded on [#205](https://github.com/thestephenromano/matters/issues/205):
 - **Implementation:** the official Rust SDK, `rmcp`.
@@ -19,7 +21,7 @@ Each tool call becomes a call on the app's automation interface ([AUTOMATION.md]
 1. **Allow the client in Matters.**
    - In Preferences → Manage Agents and Tools…, allow a new client and name it after the agent, for example "Claude Code".
    - Copy its token. It is shown once.
-   - A new client has Read only, which is all the reading tools need. To let it add tasks, projects and headings, also give it Create. To let it change what is there, give it Organise.
+   - A new client has Read only, which is all the reading tools need. To let it add tasks, projects and headings, also give it Create. To let it change what is there, give it Organise. To let it manage areas, give it Areas.
 2. **Give the MCP client the command and the token.**
    - The token goes in `MATTERS_TOKEN` in the MCP client's configuration, as in the examples below.
    - Built from source, the command is `matters mcp`, with `matters` (from `cargo build --release -p matters-cli`) on your `PATH`.
@@ -143,11 +145,11 @@ These need Organise. Each takes a list of items and changes them all together, a
 |---|---|---|
 | `update_tasks` (`tasks`) | `id`; any of `title`, `notes`, `when`, `deadline`, `reminder`, `repeat`, `end_repeat`, `repeat_paused`, `move_to`, `add_tags`, `remove_tags`, `add_checklist`, and `status`: `completed` or `open` | not destructive |
 | `cancel_tasks` (`ids`) | A task's ID | destructive, idempotent |
-| `update_projects` (`projects`) | `id`; any of `title`, `notes`, `when`, `deadline`, `add_tags`, `remove_tags`, and `status`: `open` to reopen | not destructive |
+| `update_projects` (`projects`) | `id`; any of `title`, `notes`, `when`, `deadline`, `add_tags`, `remove_tags`, `move_to` (`{ "place": "area", "id": … }` or `{ "place": "none" }`), and `status`: `open` to reopen | not destructive |
 | `finish_projects` (`projects`) | `id`, `finish` (`complete` or `cancel`) and `open_tasks` (`complete` or `cancel`), as the window asks what to do with them | destructive |
 | `update_headings` (`headings`) | `id`; `title`, `project_id` to move it with its tasks to the end of that project, or both | not destructive |
 | `update_checklist_items` (`items`) | `id`; `title`, `done`, or both | not destructive, idempotent |
-| `reorder` | `ids` of one kind, in order; `view` for tasks (`inbox`, `today`, `project:<id>` or `area:<id>`); optional `after`, the item the first follows | not destructive, idempotent |
+| `reorder` | `ids` of one kind, in order; `view` for tasks (`inbox`, `today`, `project:<id>` or `area:<id>`); optional `after`, the item the first follows. Ordering areas needs Areas rather than Organise. | not destructive, idempotent |
 
 Canceling tasks and finishing projects close work the user meant to do, so they declare MCP's destructive hint and a client asks before running them. Everything else can be seen and changed straight back in the window.
 
@@ -161,11 +163,22 @@ Each tool returns `items`, how many it was given. `update_tasks` also returns `c
 - `add_tags` takes existing tags only, so a misspelt name never makes a tag on the user's items;
 - a repeating task, completed, makes its next occurrence, which undoing leaves as the window does.
 
-In `reorder`, Today's tasks and This Evening's are each ordered within their own section; `update_tasks` with `when` moves a task between them. A project is ordered among its area's projects, a heading in its project and a checklist item in its task.
+In `reorder`, Today's tasks and This Evening's are each ordered within their own section; `update_tasks` with `when` moves a task between them. A project is ordered among its area's projects, an area among the sidebar's areas, a heading in its project and a checklist item in its task.
 
 **Planning from a view.** Each tool takes `if_unchanged`: the `view` and `revision` `show_view` gave. If the view changed since, nothing changes and the call is refused with `StaleRevision`: read the view again and plan afresh.
 
 **A refused item** names itself in the error, as `tasks[1] (<id>): …`, and nothing of the call changes.
+
+### Areas
+
+These need Areas (#208). Like the other tools, each call's items change together, as one step the user can undo, and the hints are neither read-only nor destructive.
+
+| Tool | Each item | Returns |
+|---|---|---|
+| `add_area` (`areas`) | `title`; optional `tags`, matched to existing tags whatever their case, a new name making a new tag. An area goes last in the sidebar. | `ids`, one per area |
+| `update_areas` (`areas`) | `id`; any of `title`, `add_tags` (existing tags only) and `remove_tags`; optional `if_unchanged` | `items` |
+
+`reorder` orders areas, with Areas. `update_projects` with `move_to` files a project in an area or takes it out of one; that changes the project, so it needs Organise, as `update_tasks` with `move_to` does for a task. The Links client never changes areas, whatever it was allowed. Areas go to the Trash with the Trash tools, in a later child issue of #197.
 
 ### Planning the day
 
@@ -215,7 +228,7 @@ A failed call is a tool error, and its text says what the user can do:
 | `MATTERS_TOKEN` is missing | How to allow the client and set the token |
 | The token is unknown | The same |
 | The token was revoked | That it was revoked, and to set the client up again |
-| The client lacks Read, Create for adding, or Organise for changing | The permission it needs |
+| The client lacks Read, Create for adding, Organise for changing, or Areas for areas | The permission it needs |
 | Matters can't be started | That D-Bus couldn't start it, and to check it is installed |
 | An unknown ID or tag | `NotFound` |
 | A field Matters can't read, or an unknown key | What was refused, and which item, in the window's words where it has them; nothing of the call is added or changed |
@@ -229,7 +242,7 @@ A failed call is a tool error, and its text says what the user can do:
 - It records how it was started, every call it serves, and any request to show its window.
 
 The tests check that:
-- the tools are the fourteen above, each with an output schema and the hints above;
+- the tools are the sixteen above, each with an output schema and the hints above;
 - every view, a project's and an area's included, comes back as the interface gives it, with its revision; this includes Today's events and This Evening, and views narrowed to a tag;
 - `find` and `get` return items with their place and checklist;
 - a client without Read, one with a revoked or unknown token, and one with no token are refused by every tool;
@@ -247,12 +260,15 @@ The tests check that:
 - `plan_today` previews a plan that brings tasks in from the Inbox and another day, moves one out, orders both sections and sets a reminder, with Today's events in the result; the preview changes nothing and reloads nothing; the plan made gives exactly the Today previewed, as `show_view` then reads it, tells the window once, and is undone in one step;
 - a plan from an old revision, with a date, time or task Matters refuses, a move that keeps its task on Today, a task in two parts, or nothing in it is refused, names the part, and changes nothing;
 - planning needs Read and Organise, previewed or not, and refuses a revoked, unknown or missing token;
+- `add_area` adds an area last in the sidebar with an existing tag and a new one; `update_areas` renames an area and changes its tags; `reorder` orders areas; `update_projects` files a project in an area and takes it out; each call is one action, undone in one step;
+- changing areas needs Areas (Read, Create or Organise is not enough), and refuses a revoked, unknown or missing token;
 - `initialize` gets 2025-06-18 and 2025-11-25 echoed, and an older version answered with 2025-11-25; a 2026-07-28 client, which has no `initialize`, reads a view.
 
 The unit tests check that:
 - each item's user text goes under `user_content` and nowhere else;
 - a view's name needs an ID for a project or area only;
 - an added task is one change with only the fields given; a project's headings follow it by ref, and the IDs are regrouped by project;
+- an area is renamed before its tags change, a new area carries its tags, and an area with nothing to change is refused; a project is reopened, then filed, then changed;
 - a task's changes reopen first and complete last, an edit with nothing to change or both a new repeat and its end is refused, reordering places each item after the one before, and a refusal names the item rather than the change;
 - a plan's changes are its moves, then the tasks it brings in (only those not in their section), then its reminders, then the order; a task in two parts of a plan, and an empty plan, are refused; a preview whose Today differs from what the plan asks for is refused;
 - failures say what to do;

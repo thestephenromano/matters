@@ -5,7 +5,7 @@ mod common;
 
 use common::*;
 use matters_automation::{Permission, Permissions, MAX_CHANGES};
-use matters_core::{Area, Database, Task};
+use matters_core::{Area, Database, Tagged, Task};
 use zbus::OwnedVariant;
 
 #[test]
@@ -342,9 +342,18 @@ fn the_links_client_never_trashes_or_changes_areas() {
         )
         .unwrap();
     let task = id_of(&made, 0);
+    let area = id_of(
+        &f.apply(vec![dict(&[("op", "create_area"), ("title", "Home")])])
+            .unwrap(),
+        0,
+    );
     for change in [
         dict(&[("op", "trash"), ("id", &task)]),
         dict(&[("op", "create_area"), ("title", "No")]),
+        // Every change to an area (#208).
+        dict(&[("op", "rename_area"), ("id", &area), ("title", "No")]),
+        dict(&[("op", "tag"), ("id", &area), ("tag", "errand")]),
+        dict(&[("op", "place"), ("id", &area)]),
     ] {
         named(
             error(f.apply_as(&links, vec![change], Dict::new())),
@@ -964,4 +973,140 @@ fn this_evening_is_ordered_within_today() {
         .map(|i| i.id)
         .collect();
     assert_eq!(evening, [walk, read, cook]);
+}
+
+#[test]
+fn areas_are_made_renamed_tagged_and_ordered_with_the_areas_permission() {
+    let f = fixture();
+    let token = |name: &str, permissions: &[Permission]| {
+        f.clients
+            .add(name, Permissions::of(permissions))
+            .unwrap()
+            .as_str()
+            .to_owned()
+    };
+    // Areas alone: no Read, no Organise.
+    let keeper = token("keeper", &[Permission::Areas]);
+    let organiser = token("organiser", &[Permission::Organise]);
+    let creator = token("creator", &[Permission::Create]);
+    let made = f
+        .apply_as(
+            &keeper,
+            vec![
+                with(
+                    dict(&[("op", "create_area"), ("title", "Home")]),
+                    "tags",
+                    strings(&["Family", "errand"]),
+                ),
+                dict(&[("op", "create_area"), ("title", "Work")]),
+            ],
+            Dict::new(),
+        )
+        .unwrap();
+    let (home, work) = (id_of(&made, 0), id_of(&made, 1));
+    let tags = |id: &str| -> Vec<String> {
+        f.db.tags_of(Tagged::Area(id))
+            .unwrap()
+            .into_iter()
+            .map(|t| t.name)
+            .collect()
+    };
+    assert_eq!(tags(&home), ["errand", "Family"], "a new tag is made");
+    f.apply_as(
+        &keeper,
+        vec![
+            dict(&[("op", "rename_area"), ("id", &home), ("title", "House")]),
+            dict(&[("op", "untag"), ("id", &home), ("tag", "Family")]),
+            dict(&[("op", "tag"), ("id", &work), ("tag", "errand")]),
+            dict(&[("op", "place"), ("id", &work)]),
+        ],
+        Dict::new(),
+    )
+    .unwrap();
+    let areas: Vec<String> =
+        f.db.list_areas()
+            .unwrap()
+            .into_iter()
+            .map(|a| a.title)
+            .collect();
+    assert_eq!(areas, ["Work", "House"], "Work placed first, Home renamed");
+    assert_eq!(tags(&home), ["errand"]);
+    assert_eq!(tags(&work), ["errand"]);
+    let order = || -> Vec<String> {
+        f.db.list_areas()
+            .unwrap()
+            .into_iter()
+            .map(|a| a.id)
+            .collect()
+    };
+    let placed = f.apply_as(
+        &keeper,
+        vec![dict(&[("op", "place"), ("id", &work), ("after", &home)])],
+        Dict::new(),
+    );
+    placed.unwrap();
+    assert_eq!(order(), [home.clone(), work.clone()]);
+    let area_view = f.apply_as(
+        &keeper,
+        vec![dict(&[("op", "place"), ("id", &work), ("view", "today")])],
+        Dict::new(),
+    );
+    assert!(named(error(area_view), "InvalidChange").contains("\"view\" is for tasks"));
+
+    // Organise changes other items, never an area; Areas only areas.
+    let task = id_of(
+        &f.apply(vec![dict(&[("op", "create_task"), ("title", "Call")])])
+            .unwrap(),
+        0,
+    );
+    f.apply_as(
+        &organiser,
+        vec![dict(&[("op", "tag"), ("id", &task), ("tag", "errand")])],
+        Dict::new(),
+    )
+    .unwrap();
+    let before = f.everything();
+    let refused: [(&str, Dict, &str); 6] = [
+        (
+            &organiser,
+            dict(&[("op", "tag"), ("id", &home), ("tag", "errand")]),
+            "change 0: organiser does not have the Areas permission",
+        ),
+        (
+            &organiser,
+            dict(&[("op", "place"), ("id", &home)]),
+            "change 0: organiser does not have the Areas permission",
+        ),
+        (
+            &organiser,
+            dict(&[("op", "rename_area"), ("id", &home), ("title", "No")]),
+            "change 0: organiser does not have the Areas permission",
+        ),
+        (
+            &keeper,
+            dict(&[("op", "untag"), ("id", &task), ("tag", "errand")]),
+            "change 0: keeper does not have the Organise permission",
+        ),
+        (
+            &keeper,
+            dict(&[("op", "place"), ("id", &task), ("view", "inbox")]),
+            "change 0: keeper does not have the Organise permission",
+        ),
+        // Neither: refused before the batch looks for the item, so a
+        // client can't learn what exists.
+        (
+            &creator,
+            dict(&[("op", "tag"), ("id", "no-such-item"), ("tag", "errand")]),
+            "change 0: creator does not have the Organise or Areas permission",
+        ),
+    ];
+    for (token, change, says) in refused {
+        let why = named(
+            error(f.apply_as(token, vec![change], Dict::new())),
+            "PermissionDenied",
+        );
+        assert_eq!(why, says);
+    }
+    assert_eq!(f.everything(), before);
+    assert_eq!(f.db.tags_of(Tagged::Area(&home)).unwrap().len(), 1);
 }
