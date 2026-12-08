@@ -2979,6 +2979,7 @@ dependencies = [
  "base64 0.22.1",
  "futures-util",
  "getrandom 0.4.3",
+ "hyper",
  "hyper-util",
  "matters-relay",
  "matters-sync",

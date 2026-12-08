@@ -178,7 +178,7 @@ The server bounds slow and long requests and how many run at once:
 
 | Setting | Default | Bounds |
 | --- | --- | --- |
-| `MATTERS_RELAY_HEADER_TIMEOUT` | `10` (seconds) | How long a connection may take to send its first bytes and each request's headers; then it is closed |
+| `MATTERS_RELAY_HEADER_TIMEOUT` | `10` (seconds) | How long a connection may take to show which protocol it speaks (its opening bytes, the whole HTTP/2 preface for HTTP/2) and to send each HTTP/1.1 request's headers; then it is closed. A connection that is serving, such as a hints WebSocket, is not bounded by it |
 | `MATTERS_RELAY_REQUEST_TIMEOUT` | `60` (seconds) | How long a request may take to be answered, its body included; then `503 unavailable` |
 | `MATTERS_RELAY_MAX_REQUESTS` | `256` | Requests handled at once; past it a request is shed at once with `503 unavailable`, never queued. `/healthz` and `/readyz` are exempt |
 

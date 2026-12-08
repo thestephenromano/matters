@@ -22,7 +22,7 @@ matters-sync = { path = "../matters-sync" }
 # (rustls-native-certs, already in the graph), so that sslmode=require and
 # verify-full work; without a TLS feature they silently could not.
 sqlx = { version = "=0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "migrate", "macros", "tls-rustls-ring-native-roots"] }
-tokio = { version = "1.54", features = ["sync", "rt-multi-thread", "net", "macros", "signal", "time"] }
+tokio = { version = "1.54", features = ["sync", "rt-multi-thread", "net", "macros", "signal", "time", "io-util"] }
 # ADR 0003: axum on hyper 1 over HTTP/1.1 and HTTP/2 (TLS terminates at a
 # proxy in front, #44); `ws` for commit hints.
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "http2", "tokio", "ws", "matched-path"] }
@@ -45,6 +45,9 @@ tokio = { version = "1.54", features = ["rt-multi-thread", "macros"] }
 tower = { version = "0.5", features = ["util"] }
 # The hints client in the tests; already in the graph through axum's ws.
 tokio-tungstenite = "0.29"
+# HTTP/1.1 and HTTP/2 requests to the server in its connection tests;
+# already in the graph through axum.
+hyper = { version = "1.12", features = ["client", "http1", "http2"] }
 futures-util = "0.3"
 serde_json = "1"
 tempfile = "3.13"
