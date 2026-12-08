@@ -1,0 +1,317 @@
+matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync)
+├── bip39 feature "zeroize"
+│   └── bip39 v3.0.0
+│       ├── bitcoin_hashes v0.14.101
+│       │   └── hex-conservative v0.2.3
+│       │       └── arrayvec v0.7.8
+│       └── zeroize feature "zeroize_derive"
+│           └── zeroize v1.9.2
+│               └── zeroize_derive feature "default"
+│                   └── zeroize_derive v1.5.0 (proc-macro)
+│                       ├── proc-macro2 feature "default"
+│                       │   ├── proc-macro2 v1.0.107
+│                       │   │   └── unicode-ident feature "default"
+│                       │   │       └── unicode-ident v1.0.27
+│                       │   └── proc-macro2 feature "proc-macro"
+│                       │       └── proc-macro2 v1.0.107 (*)
+│                       ├── quote feature "default"
+│                       │   ├── quote v1.0.47
+│                       │   │   └── proc-macro2 v1.0.107 (*)
+│                       │   └── quote feature "proc-macro"
+│                       │       ├── quote v1.0.47 (*)
+│                       │       └── proc-macro2 feature "proc-macro" (*)
+│                       ├── syn feature "default"
+│                       │   ├── syn v2.0.119
+│                       │   │   ├── proc-macro2 v1.0.107 (*)
+│                       │   │   ├── quote v1.0.47 (*)
+│                       │   │   └── unicode-ident feature "default" (*)
+│                       │   ├── syn feature "clone-impls"
+│                       │   │   └── syn v2.0.119 (*)
+│                       │   ├── syn feature "derive"
+│                       │   │   └── syn v2.0.119 (*)
+│                       │   ├── syn feature "parsing"
+│                       │   │   └── syn v2.0.119 (*)
+│                       │   ├── syn feature "printing"
+│                       │   │   └── syn v2.0.119 (*)
+│                       │   └── syn feature "proc-macro"
+│                       │       ├── syn v2.0.119 (*)
+│                       │       ├── proc-macro2 feature "proc-macro" (*)
+│                       │       └── quote feature "proc-macro" (*)
+│                       ├── syn feature "extra-traits"
+│                       │   └── syn v2.0.119 (*)
+│                       ├── syn feature "full"
+│                       │   └── syn v2.0.119 (*)
+│                       └── syn feature "visit"
+│                           └── syn v2.0.119 (*)
+├── zeroize feature "default"
+│   ├── zeroize v1.9.2 (*)
+│   └── zeroize feature "alloc"
+│       └── zeroize v1.9.2 (*)
+├── hpke-rs feature "draft-ietf-hpke-pq"
+│   ├── hpke-rs v0.8.0
+│   │   ├── hpke-rs-crypto v0.8.0
+│   │   │   ├── rand v0.10.4
+│   │   │   │   ├── rand_core v0.10.1
+│   │   │   │   └── getrandom feature "default"
+│   │   │   │       └── getrandom v0.4.3
+│   │   │   │           ├── libc v0.2.191
+│   │   │   │           ├── cfg-if feature "default"
+│   │   │   │           │   └── cfg-if v1.0.5
+│   │   │   │           └── rand_core feature "default"
+│   │   │   │               └── rand_core v0.10.1
+│   │   │   └── zeroize feature "default" (*)
+│   │   ├── hpke-rs-libcrux v0.8.0
+│   │   │   ├── hpke-rs-crypto v0.8.0 (*)
+│   │   │   ├── libcrux-ecdh v0.0.9
+│   │   │   │   ├── rand v0.10.4 (*)
+│   │   │   │   ├── libcrux-curve25519 feature "default"
+│   │   │   │   │   └── libcrux-curve25519 v0.0.9
+│   │   │   │   │       ├── libcrux-secrets feature "default"
+│   │   │   │   │       │   └── libcrux-secrets v0.0.7
+│   │   │   │   │       ├── libcrux-traits feature "default"
+│   │   │   │   │       │   └── libcrux-traits v0.0.9
+│   │   │   │   │       │       ├── rand v0.10.4 (*)
+│   │   │   │   │       │       └── libcrux-secrets feature "default" (*)
+│   │   │   │   │       ├── libcrux-hacl-rs feature "default"
+│   │   │   │   │       │   └── libcrux-hacl-rs v0.0.6
+│   │   │   │   │       │       └── libcrux-macros feature "default"
+│   │   │   │   │       │           └── libcrux-macros v0.0.4 (proc-macro)
+│   │   │   │   │       │               ├── quote feature "default" (*)
+│   │   │   │   │       │               ├── syn feature "default"
+│   │   │   │   │       │               │   ├── syn v3.0.10
+│   │   │   │   │       │               │   │   ├── proc-macro2 v1.0.107 (*)
+│   │   │   │   │       │               │   │   ├── quote v1.0.47 (*)
+│   │   │   │   │       │               │   │   └── unicode-ident feature "default" (*)
+│   │   │   │   │       │               │   ├── syn feature "clone-impls"
+│   │   │   │   │       │               │   │   └── syn v3.0.10 (*)
+│   │   │   │   │       │               │   ├── syn feature "derive"
+│   │   │   │   │       │               │   │   └── syn v3.0.10 (*)
+│   │   │   │   │       │               │   ├── syn feature "parsing"
+│   │   │   │   │       │               │   │   └── syn v3.0.10 (*)
+│   │   │   │   │       │               │   ├── syn feature "printing"
+│   │   │   │   │       │               │   │   └── syn v3.0.10 (*)
+│   │   │   │   │       │               │   └── syn feature "proc-macro"
+│   │   │   │   │       │               │       ├── syn v3.0.10 (*)
+│   │   │   │   │       │               │       ├── proc-macro2 feature "proc-macro" (*)
+│   │   │   │   │       │               │       └── quote feature "proc-macro" (*)
+│   │   │   │   │       │               └── syn feature "full"
+│   │   │   │   │       │                   └── syn v3.0.10 (*)
+│   │   │   │   │       └── libcrux-macros feature "default" (*)
+│   │   │   │   ├── libcrux-p256 feature "default"
+│   │   │   │   │   └── libcrux-p256 v0.0.9
+│   │   │   │   │       ├── libcrux-secrets feature "default" (*)
+│   │   │   │   │       ├── libcrux-traits feature "default" (*)
+│   │   │   │   │       ├── libcrux-hacl-rs feature "default" (*)
+│   │   │   │   │       ├── libcrux-macros feature "default" (*)
+│   │   │   │   │       ├── libcrux-sha2 feature "default"
+│   │   │   │   │       │   └── libcrux-sha2 v0.0.9
+│   │   │   │   │       │       ├── libcrux-traits feature "default" (*)
+│   │   │   │   │       │       ├── libcrux-hacl-rs feature "default" (*)
+│   │   │   │   │       │       └── libcrux-macros feature "default" (*)
+│   │   │   │   │       └── libcrux-sha2 feature "expose-hacl"
+│   │   │   │   │           └── libcrux-sha2 v0.0.9 (*)
+│   │   │   │   └── libcrux-p256 feature "expose-hacl"
+│   │   │   │       └── libcrux-p256 v0.0.9 (*)
+│   │   │   ├── libcrux-kem v0.0.10
+│   │   │   │   ├── libcrux-curve25519 v0.0.9 (*)
+│   │   │   │   ├── libcrux-ecdh v0.0.9 (*)
+│   │   │   │   ├── libcrux-p256 v0.0.9 (*)
+│   │   │   │   ├── rand v0.10.4 (*)
+│   │   │   │   ├── libcrux-traits feature "default" (*)
+│   │   │   │   ├── libcrux-sha3 feature "default"
+│   │   │   │   │   └── libcrux-sha3 v0.0.11
+│   │   │   │   │       ├── libcrux-intrinsics feature "default"
+│   │   │   │   │       │   └── libcrux-intrinsics v0.0.9
+│   │   │   │   │       ├── libcrux-platform feature "default"
+│   │   │   │   │       │   └── libcrux-platform v0.0.4
+│   │   │   │   │       │       └── libc feature "default"
+│   │   │   │   │       │           ├── libc v0.2.191
+│   │   │   │   │       │           └── libc feature "std"
+│   │   │   │   │       │               └── libc v0.2.191
+│   │   │   │   │       └── libcrux-traits feature "default" (*)
+│   │   │   │   └── libcrux-ml-kem feature "default-no-std"
+│   │   │   │       ├── libcrux-ml-kem v0.0.11
+│   │   │   │       │   ├── rand v0.10.4 (*)
+│   │   │   │       │   ├── libcrux-intrinsics feature "default" (*)
+│   │   │   │       │   ├── libcrux-platform feature "default" (*)
+│   │   │   │       │   ├── libcrux-secrets feature "default" (*)
+│   │   │   │       │   ├── libcrux-traits feature "default" (*)
+│   │   │   │       │   └── libcrux-sha3 feature "default" (*)
+│   │   │   │       ├── libcrux-ml-kem feature "mlkem1024"
+│   │   │   │       │   └── libcrux-ml-kem v0.0.11 (*)
+│   │   │   │       ├── libcrux-ml-kem feature "mlkem512"
+│   │   │   │       │   └── libcrux-ml-kem v0.0.11 (*)
+│   │   │   │       ├── libcrux-ml-kem feature "mlkem768"
+│   │   │   │       │   └── libcrux-ml-kem v0.0.11 (*)
+│   │   │   │       └── libcrux-ml-kem feature "rand"
+│   │   │   │           └── libcrux-ml-kem v0.0.11 (*)
+│   │   │   ├── rand v0.10.4 (*)
+│   │   │   ├── libcrux-aead feature "default"
+│   │   │   │   ├── libcrux-aead v0.0.10
+│   │   │   │   │   ├── libcrux-aes feature "default"
+│   │   │   │   │   │   └── libcrux-aes v0.0.10
+│   │   │   │   │   │       ├── libcrux-intrinsics feature "default" (*)
+│   │   │   │   │   │       ├── libcrux-platform feature "default" (*)
+│   │   │   │   │   │       ├── libcrux-secrets feature "default" (*)
+│   │   │   │   │   │       └── libcrux-traits feature "default" (*)
+│   │   │   │   │   ├── libcrux-secrets feature "default" (*)
+│   │   │   │   │   ├── libcrux-traits feature "default" (*)
+│   │   │   │   │   └── libcrux-chacha20poly1305 feature "default"
+│   │   │   │   │       └── libcrux-chacha20poly1305 v0.0.10
+│   │   │   │   │           ├── libcrux-secrets feature "default" (*)
+│   │   │   │   │           ├── libcrux-traits feature "default" (*)
+│   │   │   │   │           ├── libcrux-hacl-rs feature "default" (*)
+│   │   │   │   │           ├── libcrux-macros feature "default" (*)
+│   │   │   │   │           ├── libcrux-poly1305 feature "default"
+│   │   │   │   │           │   └── libcrux-poly1305 v0.0.7
+│   │   │   │   │           │       ├── libcrux-hacl-rs feature "default" (*)
+│   │   │   │   │           │       └── libcrux-macros feature "default" (*)
+│   │   │   │   │           └── libcrux-poly1305 feature "expose-hacl"
+│   │   │   │   │               └── libcrux-poly1305 v0.0.7 (*)
+│   │   │   │   ├── libcrux-aead feature "aesgcm128"
+│   │   │   │   │   └── libcrux-aead v0.0.10 (*)
+│   │   │   │   ├── libcrux-aead feature "aesgcm256"
+│   │   │   │   │   └── libcrux-aead v0.0.10 (*)
+│   │   │   │   ├── libcrux-aead feature "chacha20poly1305"
+│   │   │   │   │   └── libcrux-aead v0.0.10 (*)
+│   │   │   │   └── libcrux-aead feature "xchacha20poly1305"
+│   │   │   │       └── libcrux-aead v0.0.10 (*)
+│   │   │   ├── libcrux-traits feature "default" (*)
+│   │   │   ├── libcrux-hkdf feature "default"
+│   │   │   │   └── libcrux-hkdf v0.0.9
+│   │   │   │       ├── libcrux-secrets feature "default" (*)
+│   │   │   │       ├── libcrux-hacl-rs feature "alloc"
+│   │   │   │       │   └── libcrux-hacl-rs v0.0.6 (*)
+│   │   │   │       ├── libcrux-hacl-rs feature "default" (*)
+│   │   │   │       ├── libcrux-hmac feature "default"
+│   │   │   │       │   └── libcrux-hmac v0.0.9
+│   │   │   │       │       ├── libcrux-traits feature "default" (*)
+│   │   │   │       │       ├── libcrux-hacl-rs feature "default" (*)
+│   │   │   │       │       ├── libcrux-macros feature "default" (*)
+│   │   │   │       │       ├── libcrux-sha2 feature "default" (*)
+│   │   │   │       │       ├── libcrux-sha2 feature "expose-hacl" (*)
+│   │   │   │       │       └── libcrux-sha3 feature "default" (*)
+│   │   │   │       └── libcrux-hmac feature "expose-hacl"
+│   │   │   │           └── libcrux-hmac v0.0.9 (*)
+│   │   │   ├── libcrux-sha3 feature "default" (*)
+│   │   │   ├── libcrux-hmac-drbg feature "default"
+│   │   │   │   └── libcrux-hmac-drbg v0.0.2
+│   │   │   │       ├── rand v0.10.4 (*)
+│   │   │   │       └── libcrux-hmac feature "default" (*)
+│   │   │   ├── libcrux-hmac-drbg feature "rand"
+│   │   │   │   └── libcrux-hmac-drbg v0.0.2 (*)
+│   │   │   └── libcrux-p384 feature "rand"
+│   │   │       └── libcrux-p384 v0.0.1
+│   │   │           └── rand v0.10.4 (*)
+│   │   ├── subtle v2.6.1
+│   │   ├── zeroize feature "default" (*)
+│   │   ├── zeroize feature "zeroize_derive" (*)
+│   │   ├── libcrux-sha3 feature "default" (*)
+│   │   └── log feature "default"
+│   │       └── log v0.4.35
+│   ├── hpke-rs feature "hpke-rs-libcrux"
+│   │   └── hpke-rs v0.8.0 (*)
+│   ├── hpke-rs feature "libcrux-no-sys-rng"
+│   │   └── hpke-rs v0.8.0 (*)
+│   └── hpke-rs-libcrux feature "draft-ietf-hpke-pq"
+│       └── hpke-rs-libcrux v0.8.0 (*)
+├── hpke-rs feature "libcrux"
+│   ├── hpke-rs v0.8.0 (*)
+│   ├── hpke-rs feature "hpke-rs-libcrux" (*)
+│   ├── hpke-rs feature "libcrux-no-sys-rng" (*)
+│   └── hpke-rs-libcrux feature "sys-rng"
+│       ├── hpke-rs-libcrux v0.8.0 (*)
+│       ├── rand feature "sys_rng"
+│       │   ├── rand v0.10.4 (*)
+│       │   ├── rand feature "getrandom"
+│       │   │   └── rand v0.10.4 (*)
+│       │   └── getrandom feature "sys_rng"
+│       │       └── getrandom v0.4.3 (*)
+│       └── libcrux-hmac-drbg feature "sys_rng"
+│           ├── libcrux-hmac-drbg v0.0.2 (*)
+│           ├── rand feature "sys_rng" (*)
+│           └── libcrux-hmac-drbg feature "rand" (*)
+├── hpke-rs feature "std"
+│   ├── hpke-rs v0.8.0 (*)
+│   ├── hpke-rs-crypto feature "std"
+│   │   ├── hpke-rs-crypto v0.8.0 (*)
+│   │   └── rand feature "std"
+│   │       ├── rand v0.10.4 (*)
+│   │       ├── rand feature "alloc"
+│   │       │   └── rand v0.10.4 (*)
+│   │       └── getrandom feature "std"
+│   │           └── getrandom v0.4.3 (*)
+│   └── hpke-rs-libcrux feature "std"
+│       ├── hpke-rs-libcrux v0.8.0 (*)
+│       ├── hpke-rs-crypto feature "std" (*)
+│       ├── rand feature "std" (*)
+│       ├── libcrux-ecdh feature "std"
+│       │   ├── libcrux-ecdh v0.0.9 (*)
+│       │   └── rand feature "std" (*)
+│       └── libcrux-kem feature "std"
+│           ├── libcrux-kem v0.0.10 (*)
+│           ├── rand feature "std" (*)
+│           ├── libcrux-ecdh feature "std" (*)
+│           └── libcrux-ml-kem feature "std"
+│               ├── libcrux-ml-kem v0.0.11 (*)
+│               ├── rand feature "std" (*)
+│               ├── libcrux-ml-kem feature "alloc"
+│               │   └── libcrux-ml-kem v0.0.11 (*)
+│               └── libcrux-ml-kem feature "rand" (*)
+├── hpke-rs-crypto feature "default"
+│   └── hpke-rs-crypto v0.8.0 (*)
+├── hpke-rs-libcrux feature "draft-ietf-hpke-pq" (*)
+├── hpke-rs-libcrux feature "std" (*)
+├── hpke-rs-libcrux feature "sys-rng" (*)
+├── libcrux-sha2 feature "default" (*)
+├── libcrux-hkdf feature "default" (*)
+├── libcrux-hmac feature "default" (*)
+├── subtle feature "default"
+│   ├── subtle v2.6.1
+│   ├── subtle feature "i128"
+│   │   └── subtle v2.6.1
+│   └── subtle feature "std"
+│       └── subtle v2.6.1
+├── libcrux-ml-dsa feature "mldsa65"
+│   └── libcrux-ml-dsa v0.0.11
+│       ├── libcrux-intrinsics feature "default" (*)
+│       ├── libcrux-platform feature "default" (*)
+│       ├── libcrux-secrets feature "default" (*)
+│       ├── libcrux-macros feature "default" (*)
+│       └── libcrux-sha3 feature "default" (*)
+├── libcrux-ml-dsa feature "std"
+│   └── libcrux-ml-dsa v0.0.11 (*)
+├── minicbor feature "std"
+│   ├── minicbor v2.3.1
+│   └── minicbor feature "alloc"
+│       └── minicbor v2.3.1
+└── thiserror feature "default"
+    ├── thiserror v2.0.21
+    │   └── thiserror-impl feature "default"
+    │       └── thiserror-impl v2.0.21 (proc-macro)
+    │           ├── proc-macro2 feature "default" (*)
+    │           ├── quote feature "default" (*)
+    │           └── syn feature "default" (*)
+    └── thiserror feature "std"
+        └── thiserror v2.0.21 (*)
+[dev-dependencies]
+├── matters-sync feature "default" (command-line)
+│   └── matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync) (*)
+├── matters-sync feature "fuzzing"
+│   └── matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync) (*)
+└── serde_json feature "default"
+    ├── serde_json v1.0.157
+    │   ├── memchr v2.8.3
+    │   ├── serde_core v1.0.229
+    │   ├── itoa feature "default"
+    │   │   └── itoa v1.0.19
+    │   └── zmij feature "default"
+    │       └── zmij v1.0.23
+    └── serde_json feature "std"
+        ├── serde_json v1.0.157 (*)
+        ├── memchr feature "std"
+        │   ├── memchr v2.8.3
+        │   └── memchr feature "alloc"
+        │       └── memchr v2.8.3
+        └── serde_core feature "std"
+            └── serde_core v1.0.229

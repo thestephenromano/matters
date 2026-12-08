@@ -1,0 +1,163 @@
+{
+  "review_date": "2026-12-08",
+  "source_revision": "437567aad22977e8257e0e8c4e6b2d852317e0ca",
+  "review_type": "Selective source review and verification, not independent cryptographic sign-off",
+  "disposition": "Not ready for real-user hosted rollout; see review report",
+  "disclosure": "Maintainer requested local/private handling; no public issues or comments created",
+  "host": {
+    "name": "betelgeuse",
+    "cpu": "Intel Core i9-10920X",
+    "os": "Linux 7.3.7-200.fc44.x86_64",
+    "target": "x86_64-unknown-linux-gnu",
+    "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+    "profile": "default debug test profile",
+    "postgres": "docker.io/library/postgres:18.7",
+    "postgres_port": "127.0.0.1:55432",
+    "test_service_project": "matters-review-45"
+  },
+  "inputs_sha256": {
+    "Cargo.lock": "889f7e617d74a2a0cf0d864cbdb33a50945e8d8e5e64fd283696f8bd937592d9",
+    "Cargo.toml": "c314cf5e5e695cde1ff55c776fae0f2044df537823bbc3c5b5b18383665e020e",
+    "rust-toolchain.toml": "a6c3fc1f8c11e649cca5cb13ed2791611dc7d4aa984e7817df716972503068a0",
+    "deny.toml": "335662e88d20d4d157ca501bd8b719260ca0a1eeab081362a5b26fa6d2a99428",
+    "ci/tool-versions": "fe64cbba0fcc95470dea952046e734fcb11c45aa3fd9316149e8f2edec9adcbe",
+    "docs/protocol/sync-checkpoint-v0.cddl": "b3cfb413fb13f52e46430c947cec228b9488651a6db1320ea198922c67c63abd",
+    "docs/protocol/sync-key-distribution-v0.cddl": "ed0e0989d995582a3eeda56adaac69d2a17836a3b2d70d7169faea3f24e9d95c",
+    "docs/protocol/sync-record-v0.cddl": "fe3c16e53791efa6b7a25ae48f3be862cb61253b9b8df9c47617aadd7d1dfd18",
+    "docs/protocol/sync-relay-v0-conformance.json": "b45c2e99fc0043c73b9556bcdc8d55448cd2e8dca1cb9d7492f62327d2ab3943",
+    "docs/protocol/sync-relay-v0.cddl": "169d5f71230fa2cb03161e8bbeeb5ad3dcf5db6b43fede1b277b5963853057e6",
+    ".github/workflows/ci.yml": "9c2167cfc186564d87d828281f7c0e15d526642f4e311c3ee06bca9e19a22fb3",
+    ".github/workflows/weekly.yml": "a17b4ac243d83e24baa6ef7ec9d9763535ec48ed1ec6450c292124073c542828",
+    ".github/workflows/release.yml": "3ab579c5317e8e3a8952aedfc176e27c53606d262c199ab3a273813a6050d7cd",
+    "packaging/relay/compose.yaml": "7a8f0198789a348aef81b6f8fa124728ac38e3b9a2473fd508032eaefb00ab95",
+    "packaging/relay/Containerfile": "e7fce1cfc6bfd851eb9686d749a5a49264c837869f71f0bf344f0210211c2996",
+    "packaging/relay/Caddyfile": "af9a05f9a9c2de2d18f8d09a131e6efda7784c1533ee780f96645c8476fed83a"
+  },
+  "commands": [
+    {
+      "command": "cargo test --locked -p matters-sync -p matters-core -p matters-keyring",
+      "result": "completed, all emitted summaries successful, final doctests complete",
+      "log": "unit-tests.log",
+      "counts": {
+        "harness_summaries": 65,
+        "reported_passed": 637,
+        "reported_failed": 0,
+        "reported_ignored": 12,
+        "custom_engine_isolation_passed": 18,
+        "ignored_entries": [
+          "storage::db::migration_tests::migration_crash_worker",
+          "checkpoint_crash_worker",
+          "admit_crash_worker",
+          "write_engine_import_seeds",
+          "collection_crash_worker",
+          "migration_crash_worker",
+          "receive_crash_worker",
+          "baseline_crash_worker",
+          "sealing_crash_worker",
+          "wal::wal_crash_worker",
+          "crash_worker",
+          "claim_crash_worker"
+        ],
+        "count_limit": "Summary counts include subprocess harness output where present; not asserted to be unique tests."
+      }
+    },
+    {
+      "command": "ci/deny.sh",
+      "result": "exit 0; advisories, bans, licenses, sources pass under configured policy; duplicate and pin-project-lite 0.2.17 yanked warnings",
+      "log": "deny.log.gz",
+      "cargo_deny": "0.20.2",
+      "advisory_database_revision": "35cac1c5054654c38bccc4e77818412dd03f1f3d"
+    },
+    {
+      "command": "MATTERS_RELAY_TEST_DATABASE_URL=postgres://postgres:relay@localhost:55432/postgres MATTERS_RELAY_REQUIRE_DB=1 ci/relay-tests.sh",
+      "result": "completed all three crate suites; final matters-sync-app doctests complete; no failed summaries",
+      "log": "relay-tests-unrestricted.log",
+      "counts": {
+        "harness_summaries": 17,
+        "reported_passed": 74,
+        "reported_failed": 0,
+        "reported_ignored": 0,
+        "custom_engine_isolation_passed": 0,
+        "ignored_entries": [],
+        "count_limit": "Summary counts include subprocess harness output where present; not asserted to be unique tests."
+      },
+      "convergence": "default 8 recorded seeds x 60 steps; not the full 48-seed weekly set"
+    },
+    {
+      "command": "cargo test --locked -p matters-relay --test issue45_preface -- --nocapture",
+      "result": "expected failure: incomplete HTTP/2 prefaces bypass header deadline; 0 passed, 1 failed",
+      "log": "partial-preface.log",
+      "test_source": "../../review/repros/issue45_preface.rs",
+      "test_source_sha256": "b1a6a5575142b78da6d2736edb2b0c68c452587582ac46c1e9ad233db5b8bbff",
+      "production_changed": false
+    },
+    {
+      "command": "cargo metadata --locked --format-version 1",
+      "result": "exit 0; summarized in dependencies.json"
+    },
+    {
+      "command": "cargo tree --locked -p matters-sync -e features",
+      "result": "exit 0; includes test/development resolution",
+      "log": "crypto-features.txt"
+    }
+  ],
+  "environmental_attempts": [
+    {
+      "command": "ci/deny.sh, first attempt",
+      "result": "could not lock read-only Cargo advisory cache; successful rerun after escalation"
+    },
+    {
+      "command": "ci/relay-tests.sh, first attempt",
+      "result": "sandbox denied PostgreSQL socket, Operation not permitted; rerun after network permissions changed"
+    }
+  ],
+  "ci": {
+    "per_change": "https://github.com/thestephenromano/matters/actions/runs/48160399768",
+    "prototype": "https://github.com/thestephenromano/matters/actions/runs/48160399782",
+    "weekly_latest_observed": "https://github.com/thestephenromano/matters/actions/runs/47756112096",
+    "weekly_revision": "cc5feda90b4abd42383ffdcbebd9d346030dcc19",
+    "scope": "API job status and workflow definitions inspected; not every remote log/artifact was inspected; change-sensitive jobs may skip work"
+  },
+  "cleanup": {
+    "temporary_integration_test": "removed; reproducer retained under docs/review/repros",
+    "postgres_service": "docker compose -f crates/matters-relay/compose.yaml -p matters-review-45 down -v completed",
+    "checkout_or_worktree_created": false,
+    "build_output": "main repository target directory, retained for reuse",
+    "scratch_downloads": "none created in /tmp"
+  },
+  "artifacts_sha256": {
+    "README.md": "972ac54124000be72dbf3c872b70810771b899e238fd67cc8464adb18756a689",
+    "ci-jobs.json": "f744f19e20bf9be466d853e90f3f1d63b8ae356db452b03521baf2fbef57d9ba",
+    "ci-runs.json": "4d2c66b199185d07230a2446da150df6820ca61b5616ffa0982b53f8b55abc70",
+    "crypto-features.txt": "1cd15ffdffb74bdb216488d41a2fb217cc5837276e5f7a282ab4a9d942940c55",
+    "deny-summary.txt": "9c3737c5f63bd0be6fe61fa62612c256c12ef9c1294d1ff0731fe81953e0842c",
+    "deny.log.gz": "e4aaf65af987750277c686bbff0c7bcc9ca8e0e7c71f148579bf3c354bd1b0f5",
+    "dependencies.json": "2c347b365588be7dd91ef21e180deab4161c78ee3278241eadfb3c1fc11440c2",
+    "partial-preface.log": "bc33e27dd513cab6cc04f19baf906a7cf04342557fa12f692d4199f0102e3e2c",
+    "pr-297.diff": "8467b6c56ffe0a48deb761bb944fcfb6130877b0eb92037a5af22259bdddebd7",
+    "pr-297.json": "76b07cb3f1e148a2637140f52bd01c08d038fec093ae2a7b509c52b8da4548c4",
+    "relay-tests-unrestricted.log": "efbc3447014371cf14e6504d84ac600bf8feec251a4d03ec6dd4b23cd0521ae4",
+    "unit-tests.log": "fe09d743a43cc868695f6e5e15bb7b45f6f0196b1c30c2137c7da2ce9c61e8c9",
+    "weekly-runs.json": "bb18f46f8178d6cdab11037e07784757442de13fbfa5f60fb0389a9076d1a355"
+  },
+  "packet_amendment": {
+    "pr": "https://github.com/thestephenromano/matters/pull/297",
+    "state_when_read": "OPEN",
+    "head": "0fd0504d1b4127851481e48a3aa5243d93d89eba",
+    "base": "437567aad22977e8257e0e8c4e6b2d852317e0ca",
+    "production_changes": false,
+    "expanded_question_7": "Reviewed outside_prefix, diverged_members, SyncApp::show, bridge/QML mapping and existing passing positive/missing-link/restart/health-override tests",
+    "tag_check": {
+      "ref": "refs/tags/review/45",
+      "result": "GitHub API returned 404 on 2026-12-08; no tag created"
+    },
+    "issue_revision_record": "No new review-revision comment observed on #45; no comment posted"
+  },
+  "verification_limits": [
+    "Keyring tests cover encrypted file backend, not live desktop Secret Service/portal/locked keyring",
+    "No full weekly campaign on candidate",
+    "No cross-target portable/optimized crypto execution matrix",
+    "No live deployment penetration test",
+    "No independent cryptographic sign-off"
+  ]
+}

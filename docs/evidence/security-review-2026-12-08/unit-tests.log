@@ -1,0 +1,1360 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling libc v0.2.191
+   Compiling cfg-if v1.0.5
+   Compiling serde_core v1.0.229
+   Compiling getrandom v0.4.3
+   Compiling rand_core v0.10.1
+   Compiling libcrux-secrets v0.0.7
+   Compiling serde v1.0.229
+   Compiling libcrux-intrinsics v0.0.9
+   Compiling autocfg v1.5.1
+   Compiling pin-project-lite v0.2.17
+   Compiling libcrux-sha3 v0.0.11
+   Compiling semver v1.0.28
+   Compiling thiserror v2.0.21
+   Compiling once_cell v1.21.4
+   Compiling memchr v2.8.3
+   Compiling byteorder v1.5.0
+   Compiling zmij v1.0.23
+   Compiling arrayvec v0.7.8
+   Compiling fnv v1.0.7
+   Compiling libcrux-ml-kem v0.0.11
+   Compiling serde_json v1.0.157
+   Compiling libcrux-aes v0.0.10
+   Compiling zerocopy v0.8.63
+   Compiling itoa v1.0.19
+   Compiling stable_deref_trait v1.2.1
+   Compiling scopeguard v1.2.0
+   Compiling winnow v1.0.5
+   Compiling hpke-rs-libcrux v0.8.0
+   Compiling lock_api v0.4.14
+   Compiling subtle v2.6.1
+   Compiling either v1.19.0
+   Compiling bitflags v2.13.2
+   Compiling strsim v0.11.1
+   Compiling rustc_version v0.4.1
+   Compiling ident_case v1.0.1
+   Compiling rustix v1.1.6
+   Compiling hex-conservative v0.2.3
+   Compiling libcrux-ml-dsa v0.0.11
+   Compiling tracing-core v0.1.36
+   Compiling linux-raw-sys v0.12.1
+   Compiling log v0.4.35
+   Compiling hash32 v0.2.1
+   Compiling version_check v0.9.5
+   Compiling getrandom v0.3.4
+   Compiling parking_lot_core v0.9.12
+   Compiling num-traits v0.2.19
+   Compiling itertools v0.11.0
+   Compiling spin v0.9.9
+   Compiling rand_core v0.9.5
+   Compiling bitcoin_hashes v0.14.101
+   Compiling thiserror v1.0.69
+   Compiling heapless v0.7.17
+   Compiling minicbor v2.3.1
+   Compiling hash32 v0.3.1
+   Compiling fastrand v2.5.0
+   Compiling rustc-hash v2.1.3
+   Compiling heapless v0.9.4
+   Compiling syn v1.0.109
+   Compiling logos-codegen v0.15.1
+   Compiling bytemuck v1.25.2
+   Compiling ahash v0.8.12
+   Compiling shlex v2.0.1
+   Compiling heck v0.5.0
+   Compiling find-msvc-tools v0.1.15
+   Compiling append-only-bytes v0.1.12
+   Compiling equivalent v1.0.3
+   Compiling heapless v0.8.0
+   Compiling safe_arch v0.7.4
+   Compiling regex-syntax v0.8.12
+   Compiling heck v0.4.1
+   Compiling cc v1.11.2
+   Compiling leb128 v0.2.7
+   Compiling pkg-config v0.3.34
+   Compiling twox-hash v2.1.5
+   Compiling arref v0.1.0
+   Compiling nonmax v0.5.5
+   Compiling vcpkg v0.2.15
+   Compiling loro-thunderdome v0.6.2
+   Compiling hashbrown v0.16.1
+   Compiling beef v0.5.2
+   Compiling lazy_static v1.5.1
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling lz4_flex v0.11.7
+   Compiling wide v0.7.33
+   Compiling rand_xoshiro v0.7.0
+   Compiling foldhash v0.2.0
+   Compiling num-integer v0.1.47
+   Compiling num-complex v0.4.6
+   Compiling diff v0.1.13
+   Compiling ensure-cov v0.1.0
+   Compiling bytes v1.12.2
+   Compiling archery v1.2.3
+   Compiling xxhash-rust v0.8.21
+   Compiling yansi v1.0.1
+   Compiling libcrux-platform v0.0.4
+   Compiling getrandom v0.2.17
+   Compiling imbl-sized-chunks v0.2.0
+   Compiling hashbrown v0.17.1
+   Compiling num-iter v0.1.46
+   Compiling num-bigint v0.4.8
+   Compiling rand v0.10.4
+   Compiling rand_core v0.6.4
+   Compiling generic-btree v0.10.8
+   Compiling itertools v0.12.1
+   Compiling thread_local v1.1.10
+   Compiling md5 v0.7.0
+   Compiling pretty_assertions v1.4.1
+   Compiling option-ext v0.2.0
+   Compiling jiff-core v0.1.8
+   Compiling dirs-sys v0.5.0
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling fallible-iterator v0.3.0
+   Compiling dirs v6.0.0
+   Compiling typenum v1.20.1
+   Compiling futures-core v0.3.34
+   Compiling futures-io v0.3.34
+   Compiling parking v2.2.1
+   Compiling hashlink v0.12.2
+   Compiling crossbeam-utils v0.8.23
+   Compiling libcrux-traits v0.0.9
+   Compiling libcrux-p384 v0.0.1
+   Compiling cmov v0.5.4
+   Compiling const-oid v0.10.3
+   Compiling ctutils v0.4.8
+   Compiling event-listener v5.4.2
+   Compiling uuid v1.29.3
+   Compiling imbl v7.0.2
+   Compiling num-rational v0.4.2
+   Compiling libsqlite3-sys v0.40.0
+   Compiling jiff v0.2.46
+   Compiling serde_spanned v1.1.3
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling concurrent-queue v2.5.0
+   Compiling event-listener-strategy v0.5.4
+   Compiling num v0.4.3
+   Compiling toml v1.2.1+spec-1.1.0
+   Compiling futures-lite v2.6.1
+   Compiling socket2 v0.6.5
+   Compiling endi v1.1.1
+   Compiling slab v0.4.12
+   Compiling libm v0.2.16
+   Compiling atomic-waker v1.1.2
+   Compiling async-channel v2.5.0
+   Compiling piper v0.2.5
+   Compiling ordered-stream v0.2.0
+   Compiling async-io v2.6.0
+   Compiling num-bigint-dig v0.9.1
+   Compiling hex v0.4.3
+   Compiling cpufeatures v0.3.1
+   Compiling async-task v4.7.1
+   Compiling futures-task v0.3.34
+   Compiling enum-as-inner v0.5.1
+   Compiling async-lock v3.5.0
+   Compiling serde_bytes v0.11.19
+   Compiling rand v0.9.5
+   Compiling cpubits v0.1.1
+   Compiling loro-delta v1.19.0
+   Compiling blocking v1.7.0
+   Compiling async-fs v2.2.0
+   Compiling ppv-lite86 v0.2.21
+   Compiling darling_core v0.20.11
+   Compiling rand_chacha v0.3.1
+   Compiling rand v0.8.8
+   Compiling zeroize_derive v1.5.0
+   Compiling tracing-attributes v0.1.31
+   Compiling thiserror-impl v1.0.69
+   Compiling enum-as-inner v0.6.1
+   Compiling enum_dispatch v0.3.13
+   Compiling serde_derive v1.0.229
+   Compiling libcrux-macros v0.0.4
+   Compiling thiserror-impl v2.0.21
+   Compiling derive_arbitrary v1.5.0
+   Compiling async-trait v0.1.92
+   Compiling serde_repr v0.1.21
+   Compiling futures-macro v0.3.34
+   Compiling zeroize v1.9.2
+   Compiling libcrux-hacl-rs v0.0.6
+   Compiling hpke-rs-crypto v0.8.0
+   Compiling bip39 v3.0.0
+   Compiling hybrid-array v0.4.15
+   Compiling arbitrary v1.5.0
+   Compiling tempfile v3.27.0
+   Compiling polling v3.11.0
+   Compiling futures-util v0.3.34
+   Compiling logos-derive v0.15.1
+   Compiling logos v0.15.1
+   Compiling interim v0.2.2
+   Compiling tracing v0.1.44
+   Compiling cobs v0.3.0
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling block-padding v0.4.2
+   Compiling zruntime v0.2.4
+   Compiling inout v0.2.6
+   Compiling darling_macro v0.20.11
+   Compiling darling v0.20.11
+   Compiling digest v0.11.3
+   Compiling cipher v0.5.2
+   Compiling serde_columnar_derive v0.3.7
+   Compiling hmac v0.13.0
+   Compiling md-5 v0.11.0
+   Compiling sha2 v0.11.1
+   Compiling hkdf v0.13.0
+   Compiling pbkdf2 v0.13.0
+   Compiling aes v0.9.4
+   Compiling cbc v0.2.1
+   Compiling smallvec v1.16.5
+   Compiling loro_fractional_index v1.18.0
+   Compiling zcheapstr v1.4.0
+   Compiling zbus_utils v6.1.0
+   Compiling loro-rle v1.6.0
+   Compiling parking_lot v0.12.5
+   Compiling quick_cache v0.6.24
+   Compiling postcard v1.1.3
+   Compiling serde_columnar v0.3.14
+   Compiling libcrux-sha2 v0.0.9
+   Compiling libcrux-curve25519 v0.0.9
+   Compiling libcrux-poly1305 v0.0.7
+   Compiling libcrux-chacha20poly1305 v0.0.10
+   Compiling loro-common v1.19.0
+   Compiling zbus_macros v6.4.0
+   Compiling zgvariant_derive v2.0.0
+   Compiling libcrux-aead v0.0.10
+   Compiling zgvariant v2.0.0
+   Compiling libcrux-p256 v0.0.9
+   Compiling libcrux-hmac v0.0.9
+   Compiling libcrux-hmac-drbg v0.0.2
+   Compiling libcrux-hkdf v0.0.9
+   Compiling loro-kv-store v1.19.1
+   Compiling loro-internal v1.19.2
+   Compiling libcrux-ecdh v0.0.9
+   Compiling libcrux-kem v0.0.10
+   Compiling hpke-rs v0.8.0
+   Compiling zbus v6.4.0
+   Compiling matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync)
+   Compiling rusqlite v0.43.0
+   Compiling ashpd v0.14.2
+   Compiling oo7 v0.7.2
+   Compiling loro v1.19.1
+   Compiling matters-core v0.1.0 (/home/stephen/Development/matters/crates/matters-core)
+   Compiling matters-keyring v0.1.0 (/home/stephen/Development/matters/crates/matters-keyring)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 38.62s
+     Running unittests src/lib.rs (target/debug/build/matters-core/5f1f551e19f4d069/out/matters_core-5f1f551e19f4d069)
+
+running 39 tests
+test clock::tests::reports_only_actual_date_changes ... ok
+test crdt::isolation::tests::a_budget_is_at_most_half_the_machines_memory ... ok
+test crdt::isolation::tests::the_budgets_are_those_the_documents_state ... ok
+test crdt::isolation::tests::budgets_grow_with_the_blob_and_travel_as_arguments ... ok
+test crdt::isolation::tests::this_process_reads_its_address_space_and_the_machines_memory ... ok
+test domain::status::tests::statuses_read_back_as_written_in_either_spelling ... ok
+test crdt::isolation::tests::a_checker_that_answers_for_too_few_blobs_is_no_answer ... ok
+test crdt::projection::tests::conflict_copy_ids_are_fixed_v8_uuids ... ok
+test crdt::isolation::tests::verdicts_are_asked_once_in_one_batch_and_kept ... ok
+test crdt::isolation::tests::with_none_installed_nothing_is_decoded_unless_by_default ... ok
+test domain::when::tests::a_day_of_the_year_is_a_month_name_or_a_month_and_day ... ok
+test domain::when::tests::a_clock_time_is_h_mm_or_a_number_with_am_or_pm ... ok
+test domain::when::tests::a_day_is_named_by_a_number_a_weekday_or_a_month ... ok
+test list_diff::tests::editing_one_row_only_changes_that_row ... ok
+test list_diff::tests::removal_insertion_and_reordering ... ok
+test ordering::tests::a_tie_anywhere_in_the_list_renumbers_it ... ok
+test ordering::tests::placing_an_item_after_itself_changes_nothing ... ok
+test ordering::tests::renumbering_writes_only_keys_that_change ... ok
+test ordering::tests::renumbers_when_neighbours_are_equal ... ok
+test ordering::tests::takes_the_midpoint_or_extends_past_an_end ... ok
+test storage::batch::tests::the_cap_is_exactly_what_one_record_holds ... ok
+test storage::db::migration_tests::migration_crash_worker ... ignored
+test storage::enrollment::tests::the_frontier_budget_keeps_leaving_writers_first ... ok
+test storage::membership::tests::wipe_zeroes_every_byte ... ok
+test storage::schema::tests::comments_and_layout_leave_the_fingerprint_as_it_was ... ok
+test list_diff::tests::identical_lists_produce_no_operations ... ok
+test storage::schema::tests::migration_versions_run_on_from_the_baseline ... ok
+test clock::tests::today_is_the_local_day_of_now ... ok
+test storage::schema::tests::the_baseline_fingerprint_is_the_one_databases_hold ... ok
+test storage::enrollment::tests::the_held_head_follows_only_this_writers_unbroken_chain ... ok
+test crdt::isolation::tests::the_oldest_verdicts_are_forgotten_first ... ok
+test list_diff::tests::exhaustive_small_permutations ... ok
+test storage::db::migration_tests::a_database_past_the_last_migration_is_refused_before_any_runs ... ok
+
+running 1 test
+test storage::db::migration_tests::a_failing_migration_leaves_the_version_before_it_whole ... ok
+test history::tests::the_record_keeps_fourteen_days ... ok
+test history::tests::an_action_that_changed_nothing_is_not_recorded ... ok
+test storage::db::migration_tests::later_migrations_run_once_each_in_order ... ok
+test storage::db::migration_tests::a_crash_inside_a_migration_leaves_the_version_before_it ... ok
+test history::tests::the_record_keeps_the_newest_hundred_actions ... ok
+
+test result: ok. 38 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/area_tests.rs (target/debug/build/matters-core/d3537fdf0d51fafc/out/area_tests-d3537fdf0d51fafc)
+
+running 5 tests
+test an_area_lists_the_tasks_filed_directly_in_it ... ok
+test a_task_captured_in_an_area_is_filed_there ... ok
+test projects_are_filed_in_live_areas_only ... ok
+test area_views_have_a_key_and_are_arranged_by_hand ... ok
+test renaming_an_area_cleans_the_name_and_refuses_blank_ones ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/automation_client_tests.rs (target/debug/build/matters-core/abb5f7e57c0326d5/out/automation_client_tests-abb5f7e57c0326d5)
+
+running 6 tests
+test ids_and_verifiers_are_unique_and_unknown_clients_are_not_found ... ok
+test clients_are_stored_changed_and_found_by_verifier ... ok
+test clients_are_never_recorded_for_sync ... ok
+test clients_survive_reopening ... ok
+test a_taken_over_handle_cannot_change_clients ... ok
+test clients_change_while_sync_keys_are_not_loaded ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running tests/batch_tests.rs (target/debug/build/matters-core/00089ee802be332e/out/batch_tests-00089ee802be332e)
+
+running 9 tests
+test request_ids_are_remembered_for_a_day ... ok
+test a_refused_request_is_not_remembered ... ok
+test with_sync_off_a_batch_is_still_all_or_nothing ... ok
+test queries_in_a_batch_see_its_own_changes_and_match_the_database ... ok
+test a_retried_request_returns_its_first_result_and_changes_nothing ... ok
+test a_batch_whose_caller_ignores_a_failed_change_still_changes_nothing ... ok
+test one_refused_change_leaves_the_rows_the_journal_and_the_engine_as_they_were ... ok
+test create_move_and_reorder_in_one_batch_is_one_record_the_engine_agrees_with ... ok
+test a_batch_too_large_for_one_record_is_refused_whole ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/calendar_tests.rs (target/debug/build/matters-core/43f5774589241e84/out/calendar_tests-43f5774589241e84)
+
+running 17 tests
+test calendar_choices_survive_a_save_and_old_files_show_events ... ok
+test events_alike_in_start_and_title_are_ordered_by_id ... ok
+test today_lists_its_events_above_its_projects_and_tasks ... ok
+test events_by_day_keeps_only_the_days_asked_for ... ok
+test each_day_lists_all_day_events_first_then_by_start_then_title ... ok
+test a_timed_event_is_listed_on_each_day_it_covers ... ok
+test the_fake_source_returns_events_overlapping_the_days_asked_for ... ok
+test an_all_day_event_ends_before_the_day_after_its_last ... ok
+test today_lists_todays_events_and_upcoming_the_next_two_weeks ... ok
+test todays_events_sit_in_its_first_unnamed_section ... ok
+test upcoming_lists_events_at_the_head_of_their_day_and_days_with_only_events ... ok
+test the_fake_source_lists_its_calendars ... ok
+test events_spanning_month_year_and_leap_day_boundaries ... ok
+test an_unavailable_source_says_why ... ok
+test other_views_never_list_events ... ok
+test every_calendar_is_shown_until_hidden ... ok
+test an_event_without_length_is_listed_on_the_day_it_starts ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/checklist_tests.rs (target/debug/build/matters-core/1467f2157c76fb17/out/checklist_tests-1467f2157c76fb17)
+
+running 10 tests
+test review_a_failed_add_below_leaves_the_checklist_unchanged ... ok
+test an_item_added_below_another_lands_right_under_it ... ok
+test ticking_sets_the_state_and_progress_counts_it ... ok
+test review_adding_below_stores_the_item_with_its_final_key_in_one_step ... ok
+test renaming_cleans_the_title_and_refuses_a_blank_one ... ok
+test checklists_added_with_tied_keys_are_listed_in_the_order_added ... ok
+test a_blank_item_or_one_without_a_task_is_refused ... ok
+test items_are_placed_and_moved_within_their_checklist ... ok
+test items_are_added_at_the_end_with_a_clean_title ... ok
+test review_progress_is_counted_across_query_chunks_by_an_index ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/checkpoint_tests.rs (target/debug/build/matters-core/b365a55766651d9c/out/checkpoint_tests-b365a55766651d9c)
+
+running 24 tests
+test checkpoint_crash_worker ... ignored
+test versions_encode_canonically_whatever_order_they_were_built_in ... ok
+test frontiers_encode_in_one_canonical_order ... ok
+test a_checkpoint_carries_at_most_its_budget_of_pending_records ... ok
+test an_older_checkpoint_never_replaces_a_newer_one ... ok
+test a_checkpoint_waits_for_the_devices_own_records_to_be_acknowledged ... ok
+test publication_survives_a_restart_and_a_relay_restore ... ok
+
+running 1 test
+test a_member_with_history_accepts_a_checkpoint_and_imports_nothing ... ok
+test a_crash_while_creating_a_checkpoint_leaves_nothing_and_loses_nothing ... ok
+test a_checkpoint_from_a_newer_layout_is_kept_and_never_used ... ok
+test a_checkpoint_naming_another_head_of_a_devices_own_chain_is_a_fork ... ok
+test covered_records_of_a_handed_off_writer_met_again_freeze_nothing ... ok
+test covered_records_met_again_in_chain_order_keep_their_positions ... ok
+test a_checkpoint_from_another_relay_generation_starts_nothing ... ok
+test covered_records_met_again_after_a_relay_restore_are_recognised ... ok
+test pending_records_travel_with_a_checkpoint_and_apply_later ... ok
+test deletions_survive_a_checkpoint_and_a_stale_edit_after_it ... ok
+test dishonest_and_wrong_epoch_checkpoints_are_refused_and_kept ... ok
+test a_fresh_device_starts_from_a_checkpoint_and_follows_the_tail ... ok
+test a_checkpoint_naming_a_writer_not_yet_admitted_waits_for_it ... ok
+test a_started_device_judges_checkpoints_against_chains_it_knows_by_length ... ok
+test a_checkpoint_inside_the_start_is_judged_against_covered_records_met_again ... ok
+test a_record_left_out_at_no_known_place_leaves_no_cursor ... ok
+test a_checkpoint_reads_no_further_than_a_record_it_leaves_out ... ok
+
+test result: ok. 23 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 6.54s
+
+     Running tests/crdt_tests.rs (target/debug/build/matters-core/e966aa185bb7e32e/out/crdt_tests-e966aa185bb7e32e)
+
+running 36 tests
+test a_purged_identity_is_never_created_again ... ok
+test a_document_whose_engine_panicked_is_refused_and_drops_quietly ... ok
+test a_kind_that_is_not_a_json_string_is_a_damaged_document ... ok
+test an_update_names_the_first_operation_it_waits_for ... ok
+test c04_schedule_is_atomic ... ok
+test a_merged_tag_hands_its_children_to_the_keeper ... ok
+test c11_deleted_heading_keeps_its_tasks_in_the_project_until_undone ... ok
+test a_lone_generated_occurrence_is_no_merge ... ok
+test c09_permanent_deletion_wins_over_stale_edits_and_moves ... ok
+test c02_concurrent_note_edits_keep_both_intents ... ok
+test c12_tag_names_merge_ignoring_case_and_keep_assignments ... ok
+test c06_trashing_a_project_keeps_a_concurrent_child_edit ... ok
+test c01_independent_fields_survive ... ok
+test c17_today_order_is_independent_of_home_placement ... ok
+test c05_move_and_reorder_leave_one_location ... ok
+test c10_unknown_children_of_a_purged_project_survive ... ok
+test handing_the_rule_on_does_not_stop_the_merge ... ok
+test a_snapshot_round_trips ... ok
+test a_newer_kind_is_kept_while_its_known_children_still_project ... ok
+test checklist_items_are_done_and_moves_stamp_the_time ... ok
+test c03_status_is_one_register ... ok
+test c18_concurrent_creations_under_one_uuid_keep_a_conflict_copy ... ok
+test rows_follow_the_tree ... ok
+test a_generated_occurrence_edited_before_it_met_its_twin_stays_a_copy ... ok
+test the_smaller_uuid_keeps_a_shared_tag_name_whatever_the_order ... ok
+test the_version_moves_with_each_commit_and_agrees_after_sync ... ok
+test tags_are_renamed_moved_and_given_to_projects_and_areas ... ok
+test deleting_a_tag_lifts_its_children ... ok
+test assignments_of_deleted_tags_and_purged_items_disappear ... ok
+test order_follows_anchors ... ok
+test c19_today_skips_references_that_no_longer_name_a_task ... ok
+test re_creating_a_removed_heading_or_item_restores_it ... ok
+test identical_ordinary_tasks_under_one_uuid_stay_conflict_copies ... ok
+test today_order_follows_anchors ... ok
+test invalid_commands_are_refused ... ok
+test concurrently_generated_identical_occurrences_merge ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/date_format_tests.rs (target/debug/build/matters-core/f15e14a684fbfc8a/out/date_format_tests-f15e14a684fbfc8a)
+
+running 4 tests
+test a_29_february_already_past_is_refused_when_next_year_has_none ... ok
+test a_frontend_schedule_date_is_iso ... ok
+test dates_are_stored_as_zero_padded_iso_text ... ok
+test dates_stored_by_earlier_versions_read_back ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/deadline_tests.rs (target/debug/build/matters-core/036c737c89f40682/out/deadline_tests-036c737c89f40682)
+
+running 3 tests
+test deadline_status_on_a_given_day ... ok
+test typed_deadlines_are_days ... ok
+test a_deadline_due_today_brings_an_inbox_task_into_today ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/default_path_tests.rs (target/debug/build/matters-core/3d7fcee26cff2359/out/default_path_tests-3d7fcee26cff2359)
+
+running 1 test
+test default_location_follows_xdg_and_open_failures_surface ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/engine_isolation.rs (target/debug/build/matters-core/47bf184935ffd6be/out/engine_isolation-47bf184935ffd6be)
+test the_bomb_decodes_in_process_with_a_small_count ...
+test the_bomb_decodes_in_process_with_a_small_count ... ok
+test the_child_refuses_only_the_blobs_that_exceed_its_budget ...
+test the_child_refuses_only_the_blobs_that_exceed_its_budget ... ok
+test the_running_binary_with_the_default_budgets_tells_them_apart ...
+test the_running_binary_with_the_default_budgets_tells_them_apart ... ok
+test reading_a_blob_is_not_part_of_its_budget ...
+test reading_a_blob_is_not_part_of_its_budget ... ok
+test the_child_limits_itself_for_each_blob ...
+test the_child_limits_itself_for_each_blob ... ok
+test processor_time_is_a_budget_too ...
+test processor_time_is_a_budget_too ... ok
+test a_child_that_quits_early_refuses_its_blob ...
+test a_child_that_quits_early_refuses_its_blob ... ok
+test a_child_that_has_answered_ends_by_itself ...
+test a_child_that_has_answered_ends_by_itself ... ok
+test a_child_past_its_deadline_is_killed_and_its_blob_refused ...
+test a_child_past_its_deadline_is_killed_and_its_blob_refused ... ok
+test what_is_no_checker_judges_nothing ...
+test what_is_no_checker_judges_nothing ... ok
+test a_child_with_no_input_greets_and_ends ...
+test a_child_with_no_input_greets_and_ends ... ok
+test a_hostile_update_is_refused_for_good_and_the_page_applies ...
+test a_hostile_update_is_refused_for_good_and_the_page_applies ... ok
+test records_met_again_are_not_authenticated_ahead ...
+test records_met_again_are_not_authenticated_ahead ... ok
+test a_record_kept_waiting_meets_the_checker_when_it_applies ...
+test a_record_kept_waiting_meets_the_checker_when_it_applies ... ok
+test with_no_isolation_installed_the_same_page_differs ...
+test with_no_isolation_installed_the_same_page_differs ... ok
+test a_hostile_update_handed_over_directly_is_not_taken ...
+test a_hostile_update_handed_over_directly_is_not_taken ... ok
+test a_snapshot_past_its_budget_is_refused_as_a_checkpoint ...
+test a_snapshot_past_its_budget_is_refused_as_a_checkpoint ... ok
+test the_child_decodes_a_snapshots_history_not_only_its_state ...
+test the_child_decodes_a_snapshots_history_not_only_its_state ... ok
+18 engine isolation tests passed
+     Running tests/enrollment_tests.rs (target/debug/build/matters-core/6b8b834de5ac218e/out/enrollment_tests-6b8b834de5ac218e)
+
+running 7 tests
+test admit_crash_worker ... ignored
+
+running 1 test
+test an_epoch_without_a_recovery_envelope_is_reported_unrecoverable ... ok
+test after_every_device_is_lost_the_words_recover_the_collection_onto_a_new_one ... ok
+test finishing_waits_for_the_admins_transition_and_a_current_envelope ... ok
+test a_second_device_joins_and_both_seal_under_the_new_epoch_with_history ... ok
+test removal_and_rotation_reach_the_members_and_only_the_admin_makes_them ... ok
+test a_crash_before_an_admission_commits_publishes_nothing_and_can_be_redone ... ok
+
+test result: ok. 6 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.12s
+
+     Running tests/fuzz_replay_tests.rs (target/debug/build/matters-core/cbb1a3e8ff0c61ec/out/fuzz_replay_tests-cbb1a3e8ff0c61ec)
+
+running 3 tests
+test write_engine_import_seeds ... ignored
+test every_engine_import_input_passes ... ok
+test every_receive_input_passes ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.84s
+
+     Running tests/goal_tests.rs (target/debug/build/matters-core/32a22fecde44ae4c/out/goal_tests-32a22fecde44ae4c)
+
+running 20 tests
+test a_goal_that_is_not_an_id_or_on_a_heading_is_refused ... ok
+test g05_a_purged_project_takes_its_link_with_it ... ok
+test g04_a_finished_project_keeps_a_concurrent_link ... ok
+test g08_other_edits_leave_the_goal_alone ... ok
+test g06_a_goal_change_on_an_older_occurrence_does_not_reach_the_next ... ok
+test a_goal_is_set_cleared_and_kept_through_a_snapshot ... ok
+test g02_a_link_and_a_concurrent_clear_resolve_the_same_everywhere ... ok
+test g03_a_trashed_project_keeps_a_concurrent_link ... ok
+test g01_concurrent_links_resolve_to_one_goal ... ok
+test g07_twin_occurrences_merge_only_when_their_goals_match ... ok
+test undo_puts_a_series_goal_back ... ok
+test g09_a_damaged_goal_projects_as_none_with_a_repair ... ok
+test a_scheduled_series_hands_its_goal_on_too ... ok
+test a_project_serves_a_goal_until_it_is_cleared ... ok
+test copies_and_conversions_start_without_a_goal ... ok
+test only_a_series_newest_occurrence_takes_a_goal ... ok
+test bad_goals_and_missing_projects_are_refused ... ok
+test undo_leaves_the_goal_of_an_occurrence_that_has_passed_its_rule_on ... ok
+test the_goal_passes_to_the_next_occurrence_and_the_old_one_keeps_it ... ok
+test goals_reach_another_replica ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/gtd_tests.rs (target/debug/build/matters-core/0f7e6f3d59993f86/out/gtd_tests-0f7e6f3d59993f86)
+
+running 8 tests
+test test_checklist_items_toggle ... ok
+test test_inbox_flow ... ok
+test test_project_progress_ring_calculation ... ok
+test test_someday_isolation ... ok
+test test_upcoming_groups ... ok
+test test_quick_find_fuzzy_search ... ok
+test test_today_and_evening_separation ... ok
+test test_logbook_records_completions ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/heading_move_tests.rs (target/debug/build/matters-core/9cb5ba7bbcfc8832/out/heading_move_tests-9cb5ba7bbcfc8832)
+
+running 3 tests
+test a_heading_moves_to_a_project_with_no_headings ... ok
+test a_heading_moves_with_its_tasks_to_the_end_of_another_project ... ok
+test a_move_to_a_missing_trashed_or_the_same_project_is_refused ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/heading_tests.rs (target/debug/build/matters-core/a314790db9c804ba/out/heading_tests-a314790db9c804ba)
+
+running 10 tests
+test a_project_lists_its_tasks_above_the_headings_then_each_heading ... ok
+test a_big_step_stops_at_the_end_of_the_list ... ok
+test undo_leaves_a_task_filed_elsewhere_since ... ok
+test rows_keep_the_order_of_the_tasks_given_within_each_heading ... ok
+test an_empty_heading_has_a_row_where_its_tasks_would_be ... ok
+test a_task_added_below_another_joins_its_heading ... ok
+test deleting_a_heading_keeps_its_tasks_and_undo_puts_them_back ... ok
+test headings_are_added_at_the_end_renamed_and_reordered_with_their_tasks ... ok
+test placing_under_a_heading_needs_a_neighbour_there ... ok
+test moving_past_a_heading_files_the_task_under_it ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/history_tests.rs (target/debug/build/matters-core/5237edea282f4a03/out/history_tests-5237edea282f4a03)
+
+running 27 tests
+test an_item_made_and_gone_again_is_nothing_to_undo ... ok
+test an_item_made_and_deleted_in_one_action_is_not_recorded ... ok
+test a_completed_repeating_task_reopens_and_its_next_occurrence_keeps_the_rule ... ok
+test only_the_tasks_of_a_moved_heading_that_stays_are_left_with_it ... ok
+test a_refused_batch_leaves_no_record ... ok
+test an_action_is_undone_once_and_only_while_kept ... ok
+test checklist_items_and_headings_go_back ... ok
+test every_part_of_a_project_and_an_area_goes_back ... ok
+test a_reopened_project_with_new_open_tasks_stays_open ... ok
+test an_item_that_cannot_go_back_is_refused_and_the_rest_still_go ... ok
+test an_item_only_moved_in_its_list_is_recorded_and_goes_back_to_its_place ... ok
+test the_record_lists_actions_newest_first ... ok
+test items_go_back_containers_first_whatever_order_they_were_touched_in ... ok
+test every_part_of_a_task_goes_back ... ok
+test finishing_a_project_and_its_tasks_is_undone_together ... ok
+test a_project_goes_back_to_a_date_or_no_when ... ok
+test a_rule_taken_from_the_rest_of_its_series_goes_back_to_it ... ok
+test a_task_goes_back_to_its_status_its_order_and_the_trash ... ok
+test items_changed_or_gone_since_are_left ... ok
+test a_moved_heading_goes_back_with_its_tasks_unless_it_holds_others ... ok
+test a_repeat_rule_goes_back_set_changed_paused_or_ended ... ok
+test touching_nothing_records_nothing ... ok
+test trashed_containers_go_back_to_the_trash_last ... ok
+test what_an_action_made_goes_to_the_trash_or_is_deleted ... ok
+test with_sync_on_an_undo_is_one_record_the_engine_agrees_with ... ok
+test a_project_goes_back_finished_completed_or_canceled ... ok
+test a_made_item_holding_others_is_left ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/leave_tests.rs (target/debug/build/matters-core/0bf29e197a98049a/out/leave_tests-0bf29e197a98049a)
+
+running 2 tests
+test leaving_after_everything_reached_the_relay_needs_no_choice ... ok
+test leaving_keeps_every_row_and_refuses_to_strand_unsent_edits_silently ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
+
+     Running tests/logbook_timing_tests.rs (target/debug/build/matters-core/426437be62bf9677/out/logbook_timing_tests-426437be62bf9677)
+
+running 14 tests
+test policies_have_stable_keys_and_only_the_default_keeps_ticked_tasks ... ok
+test the_default_file_is_in_the_config_directory ... ok
+test the_colour_scheme_is_kept_and_follows_the_desktop_by_default ... ok
+test an_unreadable_file_gives_the_defaults_and_says_so ... ok
+test settings_survive_a_save_and_a_missing_file_is_the_defaults ... ok
+test missing_keys_take_defaults_and_unknown_ones_are_ignored ... ok
+test the_desktops_accent_is_followed_unless_turned_off ... ok
+test the_cutoff_follows_the_policy ... ok
+test keeping_set_before_each_load_keeps_a_ticked_task_until_leaving ... ok
+test the_logbook_limit_query_honours_the_cutoff ... ok
+test a_task_finished_exactly_at_the_cutoff_is_logged ... ok
+test every_finished_task_is_logged_by_default ... ok
+test without_keeping_a_ticked_task_leaves_at_once ... ok
+test tasks_finished_after_the_cutoff_stay_in_their_lists_until_logged ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/membership_tests.rs (target/debug/build/matters-core/798852aafdd541fb/out/membership_tests-798852aafdd541fb)
+
+running 7 tests
+test collection_crash_worker ... ignored
+test seeds_never_print ... ok
+
+running 1 test
+test a_keyring_holding_another_devices_keys_is_refused ... ok
+test a_crash_before_the_collection_commits_leaves_sync_off_and_retryable ... ok
+test a_fork_freezes_sealing_and_its_evidence_survives_restart ... ok
+test a_new_collection_seals_every_write_and_resumes_after_reopening ... ok
+test transitions_commit_with_their_envelope_and_survive_restart ... ok
+
+test result: ok. 6 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.97s
+
+     Running tests/migrate_tests.rs (target/debug/build/matters-core/a591591a324ded52/out/migrate_tests-a591591a324ded52)
+
+running 9 tests
+test migration_crash_worker ... ignored
+test a_database_from_a_newer_matters_is_refused_and_left_untouched ... ok
+
+running 1 test
+test the_migration_check_sees_rows_changed_behind_the_engine ... ok
+test a_representative_database_migrates_with_ids_and_views_unchanged ... ok
+
+running 1 test
+test a_device_with_its_own_data_cannot_join_without_an_explicit_import ... ok
+
+running 1 test
+test a_second_device_receives_the_same_data_not_a_second_lineage ... ok
+test a_large_database_migrates_in_bounded_batches ... ok
+test a_device_sets_its_own_data_aside_joins_and_imports_what_is_new ... ok
+test a_crash_at_each_migration_boundary_leaves_the_original_or_the_whole_migration ... ok
+
+test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.46s
+
+     Running tests/move_tests.rs (target/debug/build/matters-core/e74e11d2f8f6a48f/out/move_tests-e74e11d2f8f6a48f)
+
+running 12 tests
+test home_reads_a_tasks_ids_and_apply_writes_them ... ok
+test a_new_task_with_a_broken_hierarchy_is_refused ... ok
+test saving_a_task_never_changes_its_home ... ok
+test saving_a_project_never_changes_its_area ... ok
+test a_task_in_the_trash_cannot_be_moved ... ok
+test a_project_filed_in_an_area_goes_to_the_end_of_its_projects ... ok
+test moving_a_task_to_where_it_is_changes_nothing ... ok
+test a_task_stored_before_the_hierarchy_rule_stays_editable ... ok
+test a_moved_task_keeps_its_schedule_deadline_notes_and_checklist ... ok
+test a_project_in_the_trash_cannot_be_refiled ... ok
+test a_move_to_a_missing_or_trashed_home_is_refused_and_so_is_its_check ... ok
+test a_task_moves_to_the_end_of_each_kind_of_home ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/order_tests.rs (target/debug/build/matters-core/c1fc0356d58c8133/out/order_tests-c1fc0356d58c8133)
+
+running 16 tests
+test adding_below_needs_a_listed_task_in_a_list_arranged_by_hand ... ok
+test a_new_area_goes_below_one_moved_to_the_end ... ok
+test lists_with_their_own_order_cannot_be_rearranged ... ok
+test areas_are_reordered_in_the_sidebar ... ok
+test placing_in_the_other_section_keeps_the_date ... ok
+test this_evening_is_ordered_within_itself ... ok
+test new_tasks_and_projects_are_added_at_the_end ... ok
+test a_task_added_below_another_lands_right_under_it ... ok
+test saving_a_task_never_changes_its_order ... ok
+test today_keeps_its_own_order ... ok
+test once_arranged_a_move_changes_only_the_moved_tasks_key ... ok
+test moving_past_the_this_evening_boundary_changes_section ... ok
+test in_today_a_task_added_below_joins_that_section ... ok
+test moving_up_out_of_this_evening_lands_step_by_step ... ok
+test many_moves_between_the_same_neighbours_stay_correct ... ok
+test any_sequence_of_moves_keeps_the_order_the_user_made_and_persists ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+
+     Running tests/project_finish_tests.rs (target/debug/build/matters-core/0802765ca1fe48cc/out/project_finish_tests-0802765ca1fe48cc)
+
+running 11 tests
+test logbook_section_keys_name_the_day ... ok
+test a_task_reopened_during_a_logbook_visit_keeps_its_place_among_projects ... ok
+test reopening_puts_back_exactly_what_finishing_closed ... ok
+test the_sidebar_lists_open_projects_and_finished_ones_are_listed_apart ... ok
+test a_save_that_keeps_a_task_closed_keeps_its_mark ... ok
+test a_task_changed_by_hand_after_finishing_is_left_as_it_is_on_reopening ... ok
+test a_task_finished_at_the_same_moment_as_a_project_comes_first ... ok
+test finishing_or_reopening_the_wrong_project_is_refused ... ok
+test a_finished_projects_tasks_leave_the_other_views_and_their_counts ... ok
+test the_logbook_lists_a_finished_project_as_one_row_among_the_tasks ... ok
+test a_project_is_finished_with_a_choice_for_its_open_tasks ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running tests/project_schedule_tests.rs (target/debug/build/matters-core/36dbe378a684971f/out/project_schedule_tests-36dbe378a684971f)
+
+running 7 tests
+test a_projects_schedule_is_stored_like_a_tasks ... ok
+test a_project_save_never_changes_its_status ... ok
+test a_finished_or_trashed_project_holds_nothing_back_and_is_listed_nowhere_but_the_logbook ... ok
+test today_lists_a_project_whose_deadline_has_come ... ok
+test upcoming_lists_a_project_at_the_head_of_the_day_it_starts ... ok
+test a_someday_project_holds_its_tasks_back_and_is_listed_in_someday ... ok
+test a_project_starting_later_holds_its_tasks_back_until_it_starts ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/quick_find_tests.rs (target/debug/build/matters-core/686a71d142754dd3/out/quick_find_tests-686a71d142754dd3)
+
+running 2 tests
+test projects_and_areas_are_matched_literally_too ... ok
+test wildcard_characters_are_matched_literally ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/receive_limits_tests.rs (target/debug/build/matters-core/12afb139b6cec389/out/receive_limits_tests-12afb139b6cec389)
+
+running 10 tests
+test an_empty_intermediate_writer_does_not_bypass_an_earlier_closing_head ... ok
+test a_refused_record_in_the_closed_prefix_blocks_the_replacement_for_good ... ok
+test a_replacements_first_record_waits_for_the_closing_head_it_follows ... ok
+test a_closed_prefix_that_does_not_lead_on_from_what_was_applied_applies_nothing ... ok
+test a_competing_handoff_is_recovered_by_the_frontier_through_the_admitted_one ... ok
+test a_recovered_chain_received_out_of_order_applies_once_its_gap_fills ... ok
+test a_genuine_record_a_flood_evicted_is_read_again_once_its_manifest_arrives ... ok
+test a_checkpoint_reads_no_further_than_the_earliest_record_let_go ... ok
+test an_admins_closing_frontier_recovers_a_frozen_lineage_up_to_its_head ... ok
+test a_rewind_moves_back_only_within_its_generation ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.17s
+
+     Running tests/receive_review_tests.rs (target/debug/build/matters-core/8600b5518c3a2543/out/receive_review_tests-8600b5518c3a2543)
+
+running 31 tests
+test an_engine_holding_an_update_aside_reports_it_and_refuses_the_merge ... ok
+test a_known_manifest_record_is_checked_before_it_waits_for_its_key ... ok
+test a_store_failure_aborts_the_page_and_refuses_nothing ... ok
+test a_forged_record_out_of_order_is_refused_on_arrival ... ok
+test a_panic_while_locked_leaves_the_database_working ... ok
+test an_update_that_breaks_the_projection_is_refused_and_the_page_applies ... ok
+test a_bad_successor_sent_before_its_predecessor_is_refused_in_its_turn ... ok
+test the_budgets_are_those_the_contract_states ... ok
+test an_unverifiable_checkpoint_never_overrides_one_this_device_can_verify ... ok
+test a_page_that_projects_checks_no_update_on_its_own ... ok
+test a_page_with_a_poisoned_checkpoint_part_applies_its_other_records ... ok
+test another_record_under_an_applied_records_id_is_kept_as_evidence ... ok
+test a_covered_chain_met_again_is_walked_within_its_writer ... ok
+test a_second_signed_successor_freezes_the_writers_lineage ... ok
+test a_record_waiting_for_its_key_is_tried_again_only_once_the_key_is_here ... ok
+test a_forged_record_under_a_manifest_still_unknown_is_refused_once_it_arrives ... ok
+test a_forged_record_naming_the_next_epoch_does_not_stall_the_device ... ok
+test another_record_under_a_held_id_from_a_new_writer_is_refused_once_admitted ... ok
+test decided_checkpoints_past_the_budget_are_pruned ... ok
+test a_branch_before_the_closing_head_freezes_once_the_closed_chain_meets_it ... ok
+test a_record_waiting_for_its_dependencies_is_tried_only_once_they_arrive ... ok
+test bytes_that_are_no_record_are_refused_with_the_reason_they_do_not_parse ... ok
+test another_members_parts_do_not_spoil_an_honest_checkpoint ... ok
+test a_record_whose_dependencies_are_withheld_waits_and_then_applies ... ok
+test bytes_under_a_genuine_records_id_do_not_displace_it ... ok
+test kept_records_still_out_of_order_are_not_authenticated_again ... ok
+test the_first_part_of_a_checkpoint_of_two_waits_for_the_other ... ok
+test a_removed_devices_records_are_kept_as_revoked_within_their_budget ... ok
+test ten_thousand_forged_key_waiting_records_stay_within_their_budget ... ok
+test an_authors_parts_are_capped_and_superseded_by_its_newer_checkpoint ... ok
+test a_reversed_chain_of_two_thousand_applies_with_bounded_work has been running for over 60 seconds
+test a_reversed_chain_of_two_thousand_applies_with_bounded_work ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 94.16s
+
+     Running tests/receive_tests.rs (target/debug/build/matters-core/e5ca6eb386b37ed8/out/receive_tests-e5ca6eb386b37ed8)
+
+running 17 tests
+test receive_crash_worker ... ignored
+
+running 1 test
+test a_second_definition_of_an_admitted_writer_freezes_its_lineage ... ok
+test forged_records_are_refused_and_not_kept ... ok
+test a_snapshot_in_place_of_an_update_is_refused ... ok
+test rereading_ones_own_log_after_rotations_changes_nothing ... ok
+test another_devices_envelope_is_accepted_and_stored_nowhere ... ok
+test a_page_applies_in_one_go_each_record_with_its_own_outcome ... ok
+test each_device_receives_the_others_records_and_both_converge ... ok
+test a_record_waits_for_its_writers_claim_and_applies_when_it_arrives ... ok
+test an_update_carrying_another_actor_than_its_writers_is_refused ... ok
+test a_task_just_received_can_be_edited_here_at_once ... ok
+test a_crash_before_a_page_commits_applies_none_of_it ... ok
+test out_of_order_records_wait_across_a_restart_and_then_apply_in_chain_order ... ok
+test a_record_past_its_own_devices_handoff_freezes_its_lineage ... ok
+test a_record_waits_for_its_epochs_key_and_applies_with_the_transition ... ok
+test a_cloned_device_freezes_its_writer_lineage_and_its_records_wait ... ok
+test a_restored_copy_hands_off_the_other_copys_writer_at_the_head_it_holds ... ok
+
+test result: ok. 16 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.52s
+
+     Running tests/reminder_tests.rs (target/debug/build/matters-core/cf1f93c157deaeed/out/reminder_tests-cf1f93c157deaeed)
+
+running 18 tests
+test a_task_is_due_for_its_reminder_only_while_open_dated_and_live ... ok
+test times_are_stored_to_the_minute ... ok
+test typed_times_are_understood_or_refused ... ok
+test a_reminder_missed_while_closed_or_asleep_is_due_late ... ok
+test reminding_records_the_schedule_and_the_time_in_the_engine ... ok
+test emptying_the_trash_removes_a_shown_reminders_record ... ok
+test daylight_saving_gaps_and_repeats_have_one_instant ... ok
+test reminders_at_the_same_time_are_ordered_by_task ... ok
+test a_reminder_on_a_task_without_a_date_schedules_it_for_today ... ok
+test copies_and_undo_keep_the_reminder ... ok
+test a_reminder_follows_the_wall_clock_across_time_zones ... ok
+test a_reminder_shown_for_a_task_since_deleted_is_ignored ... ok
+test a_new_time_or_day_is_a_new_reminder ... ok
+test finishing_trashing_or_undating_a_task_cancels_its_reminder ... ok
+test a_reminder_is_due_from_its_time_and_shown_once ... ok
+test a_shown_reminder_stays_shown_after_a_restart ... ok
+test reminders_sync_but_what_each_device_showed_does_not ... ok
+test receiving_an_update_keeps_what_this_device_showed ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/repeat_rule_tests.rs (target/debug/build/matters-core/657e7b94e643de04/out/repeat_rule_tests-657e7b94e643de04)
+
+running 10 tests
+test after_completion_counts_from_the_day_it_was_done ... ok
+test each_occurrence_passes_on_one_fewer ... ok
+test daylight_saving_never_moves_an_occurrence ... ok
+test rules_that_cant_be_used_are_refused ... ok
+test the_next_date_and_the_one_due_now ... ok
+test the_scan_stops_after_its_periods ... ok
+test rules_keep_their_stored_form ... ok
+test scheduled_dates_match_dateutil ... ok
+test occurrence_ids_are_fixed_distinct_and_never_created_ids ... ok
+test a_rule_that_never_matches_has_no_dates ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/repeat_tests.rs (target/debug/build/matters-core/fe6625a64a2315b0/out/repeat_tests-fe6625a64a2315b0)
+
+running 20 tests
+test previews_sit_at_the_end_of_their_day ... ok
+test a_duplicate_is_not_part_of_the_series ... ok
+test after_days_away_only_the_latest_due_is_created ... ok
+test completing_a_scheduled_or_paused_repeat_creates_nothing ... ok
+test an_occurrence_that_exists_is_never_made_twice ... ok
+test stopping_a_repeat_ends_the_series ... ok
+test upcoming_previews_future_occurrences_without_creating_them ... ok
+test a_repeating_task_starts_a_series_on_its_date ... ok
+test paused_after_completion_and_trashed_series_have_no_preview ... ok
+test occurrences_are_listed_and_logged_like_any_task ... ok
+test restarting_a_generated_occurrence_alone_keeps_its_identity ... ok
+test only_one_occurrence_carries_the_rule ... ok
+test a_paused_trashed_or_finished_series_waits ... ok
+test completing_an_after_completion_repeat_creates_the_next_with_it ... ok
+test restarting_a_series_with_other_occurrences_keeps_its_identity ... ok
+test the_next_occurrence_comes_on_its_date_as_a_copy ... ok
+test a_series_ends_after_its_count_or_its_last_day ... ok
+test two_devices_derive_the_same_occurrence ... ok
+test occurrences_sync_with_their_series_and_rule ... ok
+test restarting_a_lone_repeat_does_not_duplicate_its_new_start_day ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/revocation_tests.rs (target/debug/build/matters-core/d2ccd6eab1dae61a/out/revocation_tests-d2ccd6eab1dae61a)
+
+running 15 tests
+test a_reopen_refuses_a_newer_schema_and_changes_nothing ... ok
+test an_in_memory_database_reopens_on_its_connection ... ok
+test an_older_handle_is_fenced_once_a_newer_open_takes_over_the_writer ... ok
+test a_superseded_handle_reopens_in_place_and_becomes_the_writer_again ... ok
+test a_recovery_closes_the_lost_generations_writers_at_what_it_holds ... ok
+test a_new_invitation_replaces_a_missed_one_and_an_enrollment_can_be_cancelled ... ok
+test a_forged_claim_request_or_envelope_does_not_block_joining_or_recovery ... ok
+test a_removal_closes_a_removed_writer_that_wrote_nothing_at_null ... ok
+test a_competing_claim_past_a_frozen_lineage_is_not_kept ... ok
+test a_copy_closing_the_other_copys_writer_empty_freezes_a_device_that_holds_some_of_it ... ok
+test a_device_holding_past_the_closing_head_applies_nothing_more_of_it ... ok
+test a_claim_reaching_an_authority_a_membership_fork_froze_stops_it ... ok
+test a_removed_devices_records_apply_only_within_the_admins_signed_frontier ... ok
+test two_copies_of_a_device_writing_freeze_it_until_the_admin_removes_it ... ok
+test forty_reopens_across_two_devices_keep_sealing_and_receiving ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.92s
+
+     Running tests/schema_tests.rs (target/debug/build/matters-core/a80a9a3ae8e7fa7b/out/schema_tests-a80a9a3ae8e7fa7b)
+
+running 5 tests
+test baseline_crash_worker ... ignored
+
+running 1 test
+test a_database_from_the_numbered_migrations_of_earlier_pre_releases_is_refused ... ok
+test a_new_database_is_made_from_the_baseline_and_opens_again ... ok
+test a_crash_while_the_baseline_is_made_leaves_nothing_and_the_next_open_makes_it ... ok
+test a_database_from_another_baseline_is_refused_and_left_untouched ... ok
+
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/sealing_tests.rs (target/debug/build/matters-core/e5374e1146f3109f/out/sealing_tests-e5374e1146f3109f)
+
+running 7 tests
+test sealing_crash_worker ... ignored
+test without_a_sealing_identity_nothing_is_sealed ... ok
+
+running 1 test
+test retries_return_the_stored_bytes_and_acknowledged_records_leave_the_queue ... ok
+test each_recorded_write_commits_one_record_that_verifies_and_opens ... ok
+
+running 1 test
+test a_crash_at_commit_leaves_the_record_whole_or_absent_and_ids_unique ... ok
+test concurrent_handles_on_one_file_never_share_a_record_id ... ok
+test copies_and_reopens_seal_as_new_writers_with_fresh_record_ids ... ok
+
+test result: ok. 6 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.90s
+
+     Running tests/section_tests.rs (target/debug/build/matters-core/fc615ee8ee726bcd/out/section_tests-fc615ee8ee726bcd)
+
+running 4 tests
+test upcoming_is_grouped_by_date ... ok
+test today_marks_this_evening ... ok
+test anytime_is_grouped_by_area_then_project ... ok
+test the_logbook_is_grouped_by_the_day_tasks_were_finished ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/sidebar_order_tests.rs (target/debug/build/matters-core/8cc7a18560ac24bd/out/sidebar_order_tests-8cc7a18560ac24bd)
+
+running 5 tests
+test areas_are_placed_among_themselves ... ok
+test a_project_dropped_after_another_areas_last_project_goes_after_it ... ok
+test a_project_is_placed_within_its_area ... ok
+test a_misplaced_move_is_refused_and_changes_nothing ... ok
+test a_project_is_moved_to_a_place_in_another_area_or_out_of_every_area ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/sqlite_tests.rs (target/debug/build/matters-core/995d6b70fceebbc0/out/sqlite_tests-995d6b70fceebbc0)
+
+running 8 tests
+test wal::wal_crash_worker ... ignored, launched by wal_crash_and_consistent_backup_preserve_committed_state
+test file_open_rejects_memory_journal_fallback ... ok
+test wal::wal_reader_snapshot_blocks_reset_until_released ... ok
+test wal::wal_crash_and_consistent_backup_preserve_committed_state ... ok
+test explicit_in_memory_open_preserves_memory_mode ... ok
+test linked_sqlite_matches_approved_release ... ok
+test file_open_selects_wal_and_reopen_preserves_it ... ok
+test wal::wal_commits_survive_concurrent_checkpoint_modes_and_reopen ... ok
+
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/storage_tests.rs (target/debug/build/matters-core/f3b46578b080b3d6/out/storage_tests-f3b46578b080b3d6)
+
+running 4 tests
+test deleting_a_checklist_item_removes_only_that_item ... ok
+test the_shared_connection_reads_but_never_writes ... ok
+test a_project_is_read_back_as_it_was_edited ... ok
+test headings_are_listed_per_project_in_order_and_deleted_one_at_a_time ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/sync_capture_tests.rs (target/debug/build/matters-core/3b50074c356657c7/out/sync_capture_tests-3b50074c356657c7)
+
+running 18 tests
+test an_engine_refusal_rolls_the_write_back ... ok
+test only_a_deleted_heading_or_checklist_item_can_be_created_again ... ok
+test moving_a_task_into_this_evening_records_its_when ... ok
+test a_write_that_fails_to_commit_leaves_the_engine_as_the_rows ... ok
+test writes_that_change_nothing_journal_nothing ... ok
+test rows_created_with_every_field_set_match ... ok
+test a_renumbering_keeps_hidden_rows_in_the_rows_order ... ok
+test undoing_a_heading_deletion_leaves_tasks_that_moved_away ... ok
+test a_reopened_database_rebuilds_the_engine_from_its_journal ... ok
+test restoring_a_tasks_order_keys_restores_its_place ... ok
+test a_task_changing_today_section_takes_its_place_by_key ... ok
+test reordering_looks_only_at_true_siblings ... ok
+test every_covered_write_keeps_the_engine_equal_to_the_rows ... ok
+test sync_is_off_by_default_and_turns_on_only_for_an_empty_database ... ok
+test each_open_edits_as_a_new_engine_actor ... ok
+test tags_empty_trash_and_task_actions_keep_the_engine_equal ... ok
+test area_project_heading_and_checklist_writes_keep_the_engine_equal ... ok
+test ordering_keeps_the_engine_in_the_rows_order ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running tests/sync_crash_tests.rs (target/debug/build/matters-core/e6c0f10b28222ca6/out/sync_crash_tests-e6c0f10b28222ca6)
+
+running 3 tests
+test crash_worker ... ignored
+
+running 1 test
+
+running 1 test
+
+running 1 test
+
+running 1 test
+test a_crash_at_a_commit_boundary_keeps_rows_and_engine_together ... ok
+test a_crash_while_receiving_applies_the_update_whole_or_not_at_all ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/sync_receive_tests.rs (target/debug/build/matters-core/40c36e643ffd5fcc/out/sync_receive_tests-40c36e643ffd5fcc)
+
+running 4 tests
+test bad_input_and_sync_off_are_refused_with_nothing_kept ... ok
+test rebuilding_the_rows_from_the_engine_keeps_every_view ... ok
+test an_update_waits_for_its_dependencies_across_a_restart ... ok
+test two_replicas_converge_without_echoes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/sync_store_tests.rs (target/debug/build/matters-core/94c73d20796145f4/out/sync_store_tests-94c73d20796145f4)
+
+running 10 tests
+test a_shared_key_store_is_the_store_it_shares ... ok
+test a_recovering_device_signs_in_as_the_root_and_recovers ... ok
+test both_queues_drain_only_on_acknowledgement ... ok
+test cursors_are_per_log_and_a_relay_restore_requeues_everything ... ok
+test records_apply_through_the_store_and_forgeries_are_errors ... ok
+test a_relay_restore_keeps_republishing_across_a_restart ... ok
+test a_checkpoint_is_made_through_the_store_only_when_due ... ok
+test identity_and_session_signatures_are_the_enrolled_devices ... ok
+test a_joining_device_signs_in_with_its_keys_and_finishes_once_admitted ... ok
+test received_controls_map_to_what_the_client_does_next ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.77s
+
+     Running tests/tag_filter_tests.rs (target/debug/build/matters-core/ca56644a2540d33f/out/tag_filter_tests-ca56644a2540d33f)
+
+running 5 tests
+test a_deeply_nested_tag_offers_every_tag_above_it ... ok
+test the_tags_offered_are_those_in_the_list_with_their_parents ... ok
+test a_parent_tag_narrows_to_its_children_too_and_inheritance_counts ... ok
+test project_rows_stay_when_their_project_has_the_tag_and_empty_headings_go ... ok
+test a_filtered_list_is_the_lists_tasks_that_have_the_tag_in_the_same_order ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/tag_tests.rs (target/debug/build/matters-core/3fb8473050573a58/out/tag_tests-3fb8473050573a58)
+
+running 8 tests
+test tags_are_given_to_tasks_projects_and_areas_and_taken_off ... ok
+test a_blank_or_taken_name_or_a_missing_parent_is_refused ... ok
+test tags_are_created_renamed_and_listed_as_a_tree ... ok
+test a_tag_is_nested_and_unnested_but_never_under_itself ... ok
+test a_task_matches_its_own_tags_and_those_of_its_project_and_area ... ok
+test a_lists_tasks_have_their_tags_read_in_one_go_and_tags_are_found_by_name ... ok
+test deleting_a_tag_keeps_its_items_and_lifts_its_children ... ok
+test a_tag_matches_the_tags_nested_under_it ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/task_actions_tests.rs (target/debug/build/matters-core/ce01b53ffe4699b8/out/task_actions_tests-ce01b53ffe4699b8)
+
+running 8 tests
+test an_area_lists_its_canceled_tasks ... ok
+test the_last_task_is_copied_to_the_end ... ok
+test a_trashed_or_missing_task_is_not_copied ... ok
+test only_an_open_live_task_becomes_a_project ... ok
+test a_task_becomes_a_project_of_its_checklist ... ok
+test a_project_task_becomes_a_project_in_that_projects_area ... ok
+test a_copy_is_open_below_the_original_with_its_details ... ok
+test a_canceled_task_is_finished_like_a_completed_one ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/title_tests.rs (target/debug/build/matters-core/d69061240bf941e4/out/title_tests-d69061240bf941e4)
+
+running 5 tests
+test titles_are_one_tidy_line ... ok
+test blank_captures_create_nothing ... ok
+test a_blank_rename_is_refused_and_keeps_the_name ... ok
+test renaming_changes_only_the_title ... ok
+test renaming_a_project_cleans_the_name_and_refuses_blank_ones ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/trash_tests.rs (target/debug/build/matters-core/b0488f78076553d3/out/trash_tests-b0488f78076553d3)
+
+running 11 tests
+test emptying_the_trash_destroys_trashed_projects_with_their_contents ... ok
+test saving_a_task_never_changes_its_trash_state ... ok
+test saving_a_project_never_changes_its_trash_state ... ok
+test saving_an_area_never_changes_its_trash_state ... ok
+test trash_lists_most_recently_trashed_first ... ok
+test emptying_the_trash_destroys_only_trashed_tasks ... ok
+test emptying_the_trash_destroys_a_trashed_area_with_everything_in_it ... ok
+test trashed_tasks_are_hidden_from_counts_progress_and_search ... ok
+test put_back_returns_a_task_exactly_where_it_was ... ok
+test a_trashed_project_takes_its_tasks_with_it_and_put_back_restores_them ... ok
+test a_trashed_area_takes_its_projects_and_tasks_and_put_back_restores_them ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/typed_when_tests.rs (target/debug/build/matters-core/6e074405f52e07d0/out/typed_when_tests-6e074405f52e07d0)
+
+running 5 tests
+test numeric_dates_follow_the_locale_order ... ok
+test matters_own_words ... ok
+test calendar_dates ... ok
+test relative_days ... ok
+test anything_unclear_is_refused ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/undo_tests.rs (target/debug/build/matters-core/cc86c77e5c2b982f/out/undo_tests-cc86c77e5c2b982f)
+
+running 10 tests
+test undo_leaves_untouched_tasks_and_skips_deleted_ones ... ok
+test a_snapshot_counts_the_tasks_it_remembers ... ok
+test undo_puts_back_when_and_deadline_exactly ... ok
+test a_task_left_in_the_trash_is_not_touched ... ok
+test undo_puts_back_trashed_tasks_in_their_places ... ok
+test undo_takes_off_only_the_tags_the_action_gave ... ok
+test undo_puts_a_task_back_in_the_trash ... ok
+test undo_puts_back_tasks_completed_or_canceled_together ... ok
+test undo_puts_back_moved_tasks_where_they_were ... ok
+test a_task_that_cant_go_back_doesnt_stop_the_others ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/view_tests.rs (target/debug/build/matters-core/117e5730063cee47/out/view_tests-117e5730063cee47)
+
+running 10 tests
+test an_undated_task_due_today_is_found_in_today ... ok
+test apply_schedule_writes_all_fields_together ... ok
+test view_keys_round_trip ... ok
+test views_have_their_titles ... ok
+test schedule_parse_accepts_only_schedules ... ok
+test equal_sort_order_lists_in_a_stable_order ... ok
+test captured_task_lands_where_the_view_says ... ok
+test containing_view_lists_the_task ... ok
+test counts_match_listed_tasks ... ok
+test logbook_lists_every_finished_task_its_badge_counts ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/views_listing_tests.rs (target/debug/build/matters-core/95209b8f7d32bef3/out/views_listing_tests-95209b8f7d32bef3)
+
+running 3 tests
+test an_unknown_task_is_in_no_view ... ok
+test the_views_follow_the_reference_date_and_the_logged_cutoff ... ok
+test a_task_is_in_exactly_the_views_that_list_it ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/visit_tests.rs (target/debug/build/matters-core/1bc510af2e555558/out/visit_tests-1bc510af2e555558)
+
+running 6 tests
+test rescheduled_or_trashed_tasks_leave_immediately ... ok
+test reopened_task_stays_in_the_logbook_until_left ... ok
+test a_kept_task_that_is_then_trashed_disappears ... ok
+test first_and_consecutive_kept_tasks_keep_their_order ... ok
+test in_the_trash_ticking_keeps_a_task_and_putting_back_removes_it ... ok
+test completed_task_stays_in_place_until_the_view_is_left ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/writer_claim_tests.rs (target/debug/build/matters-core/932ac3f00b7aedec/out/writer_claim_tests-932ac3f00b7aedec)
+
+running 10 tests
+test claim_crash_worker ... ignored
+
+running 1 test
+test a_collection_made_from_existing_rows_claims_with_its_first_record ... ok
+test a_checkpoint_seals_and_so_claims_the_writer_once ... ok
+test an_unclaimed_newer_open_fences_an_older_handle ... ok
+test opens_with_no_write_sign_nothing_and_the_first_write_signs_one_claim ... ok
+test a_recovered_collection_claims_a_writer_only_when_it_writes ... ok
+
+running 1 test
+test a_checkpoint_from_an_open_that_claimed_with_it_is_accepted_elsewhere ... ok
+test a_failed_batch_keeps_the_claimed_actor_and_its_claim ... ok
+test a_crash_keeps_the_claim_and_its_first_record_together ... ok
+test receivers_see_only_claimed_writers_and_apply_every_record ... ok
+
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.63s
+
+     Running unittests src/lib.rs (target/debug/build/matters-keyring/089f74393e0448bc/out/matters_keyring-089f74393e0448bc)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/keyring_tests.rs (target/debug/build/matters-keyring/718a88b897485781/out/keyring_tests-718a88b897485781)
+
+running 2 tests
+test a_collection_resumes_with_keys_from_the_file_keyring ... ok
+test seeds_round_trip_replace_and_persist_in_the_encrypted_file ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.59s
+
+     Running unittests src/lib.rs (target/debug/build/matters-sync/b96776615e39d352/out/matters_sync-b96776615e39d352)
+
+running 1 test
+test control_signature::tests::only_the_signers_key_verifies_a_control_message ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/authority_tests.rs (target/debug/build/matters-sync/997f73c593ee23d4/out/authority_tests-997f73c593ee23d4)
+
+running 46 tests
+test invitation_formats_match_independent_known_answers ... ok
+test independent_control_bytes_fingerprints_and_hpke_contexts_match ... ok
+test independent_closing_frontier_vectors_match_byte_for_byte ... ok
+test invitations_reject_noncanonical_and_oversized_payloads ... ok
+test a_writer_start_naming_a_predecessor_is_refused ... ok
+test a_recovery_clears_a_membership_fork ... ok
+test a_typed_code_and_its_offer_rebuild_the_invitation ... ok
+test a_full_roster_refuses_enrollment_before_the_admin_signs_anything ... ok
+test malformed_control_fixtures_and_every_truncation_reject ... ok
+test recovery_words_match_the_published_bip39_vectors_and_refuse_bad_input ... ok
+test bootstrap_requires_pinned_root_route_and_exact_device_key_binding ... ok
+test recovery_secrets_and_keys_never_print ... ok
+test roster_budget_is_independently_measured_and_rejects_one_more_member ... ok
+test offers_refuse_other_versions_and_noncanonical_encodings ... ok
+test once_recoveries_compete_further_ones_to_that_generation_change_nothing ... ok
+test parser_admits_structural_values_the_authority_does_not_support ... ok
+test epoch_key_commitments_bind_each_epoch_and_refuse_other_keys ... ok
+test recovery_seeds_match_independent_known_answers_and_bind_the_route ... ok
+test history_envelopes_reach_current_members_only_under_each_epochs_commitment ... ok
+test frontiers_name_only_departed_devices_in_order_and_ids_never_return ... ok
+test membership_uses_previous_admin_and_preserves_state_on_rejection ... ok
+test a_handed_off_writer_of_a_removed_device_keeps_its_prefix_when_the_lineage_is_named ... ok
+test enrollment_refuses_server_substituted_keys_and_requests_without_the_secret ... ok
+test envelope_rejects_unauthorized_signers_wrong_recipients_and_substituted_keys ... ok
+test resigned_identical_writer_claim_is_idempotent_and_freezes_nothing ... ok
+test a_removal_admits_the_removed_devices_records_only_within_its_signed_frontier ... ok
+test secret_bearing_values_never_print_their_bytes ... ok
+test unsupported_admin_transfer_and_recovery_are_not_implicitly_authorized ... ok
+test a_device_enrolls_through_an_invitation_and_receives_current_and_retained_keys ... ok
+test a_recovery_closes_the_superseded_generations_writers_at_what_the_recoverer_holds ... ok
+test snapshot_records_authenticate_outside_their_writers_chain ... ok
+test writer_history_reports_each_handoff_closing_head ... ok
+test replacement_retires_old_writer_and_replay_does_not_reactivate_it ... ok
+test malformed_but_admin_signed_key_plaintext_is_rejected_after_hpke ... ok
+test two_valid_membership_successors_freeze_key_and_record_admission ... ok
+test signed_content_still_requires_writer_epoch_kind_and_author ... ok
+test recoveries_are_root_signed_ordered_by_generation_and_frozen_when_they_compete ... ok
+test two_devices_distribute_a_key_and_open_an_authenticated_first_record ... ok
+test records_authenticate_at_their_own_epoch_after_rotation_and_removal ... ok
+test wrong_words_and_missing_envelopes_fail_safely ... ok
+test rotation_rejects_old_envelopes_and_revocation_removes_distribution_authority ... ok
+test after_every_device_is_lost_the_words_recover_history_and_start_a_new_generation ... ok
+test writer_admission_binds_document_actor_and_incarnation ... ok
+test twenty_transitions_then_a_removal_and_a_recovery_still_apply ... ok
+test competing_writer_successors_freeze_the_lineage_in_both_orders ... ok
+test unsupported_roster_key_material_and_state_limits_fail_closed ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.82s
+
+     Running tests/checkpoint_tests.rs (target/debug/build/matters-sync/3e908885c2bc9cc1/out/checkpoint_tests-3e908885c2bc9cc1)
+
+running 9 tests
+test a_relay_cursor_reads_back_exactly ... ok
+test a_checkpoint_covering_less_than_an_accepted_one_is_refused ... ok
+test limits_are_checked_before_work ... ok
+test a_small_checkpoint_is_one_part_and_reassembles ... ok
+test only_the_canonical_encoding_parses ... ok
+test parts_that_disagree_are_refused ... ok
+test the_encoding_matches_the_independent_oracle ... ok
+test a_tampered_payload_or_coverage_is_refused ... ok
+test a_large_checkpoint_reassembles_from_parts_in_any_order ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/fuzz_replay.rs (target/debug/build/matters-sync/548999d2dfb77105/out/fuzz_replay-548999d2dfb77105)
+
+running 2 tests
+test the_targets_reject_garbage_and_truncations_without_panicking ... ok
+test every_corpus_and_regression_input_passes_its_target ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+     Running tests/record_tests.rs (target/debug/build/matters-sync/2e64ebbe4707b098/out/record_tests-2e64ebbe4707b098)
+
+running 7 tests
+test keys_never_print_their_bytes ... ok
+test the_structural_vectors_and_rejection_splices_parse_as_recorded ... ok
+test downgrades_and_oversized_input_are_refused_before_any_crypto ... ok
+test an_altered_epoch_or_author_field_breaks_the_signature ... ok
+test the_derived_key_and_ciphertext_match_the_independent_oracle ... ok
+test a_sealed_record_verifies_and_opens_for_its_author_and_key ... ok
+test tampering_another_author_or_another_route_is_refused ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.79s
+
+   Doc-tests matters_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests matters_keyring
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests matters_sync
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

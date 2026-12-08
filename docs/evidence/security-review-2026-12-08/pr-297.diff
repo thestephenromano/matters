@@ -1,0 +1,69 @@
+diff --git a/docs/review/REVIEW_REQUEST.md b/docs/review/REVIEW_REQUEST.md
+index 051481e..4e1e9d9 100644
+--- a/docs/review/REVIEW_REQUEST.md
++++ b/docs/review/REVIEW_REQUEST.md
+@@ -1,6 +1,6 @@
+ # Request for an independent review: Matters encrypted sync
+ 
+-Status: a draft for the maintainer to adapt and send ([#45](https://github.com/thestephenromano/matters/issues/45)). Nothing here has been sent, and no reviewer is engaged. Fill in the bracketed parts before sending.
++Status: a review of `main` is under way ([#45](https://github.com/thestephenromano/matters/issues/45)), and this is the request it works from. The revision it covers is recorded on #45.
+ 
+ ---
+ 
+@@ -20,7 +20,7 @@ I maintain [Matters](https://github.com/thestephenromano/matters), a personal ta
+ 
+ ## What I ask you to review
+ 
+-The exact source revision is [revision, to be tagged at the start, e.g. `sync-review-1`]. The scope is:
++The exact source revision is the `main` commit the review checks out, tagged `review/45` and recorded on #45. The scope is:
+ 
+ | Part | Where | Size |
+ | --- | --- | --- |
+diff --git a/docs/review/SYNC_REVIEW_PACKET.md b/docs/review/SYNC_REVIEW_PACKET.md
+index 9877028..cd705a8 100644
+--- a/docs/review/SYNC_REVIEW_PACKET.md
++++ b/docs/review/SYNC_REVIEW_PACKET.md
+@@ -1,6 +1,6 @@
+ # Encrypted sync: independent review packet
+ 
+-Status: prepared for [#45](https://github.com/thestephenromano/matters/issues/45). A draft request to a reviewer is in [REVIEW_REQUEST.md](REVIEW_REQUEST.md). The packet is a draft for the maintainer to send to a reviewer they choose. Nothing in it records a review, a finding or a release decision.
++Status: a review of `main` is under way for [#45](https://github.com/thestephenromano/matters/issues/45); the commit it covers is recorded there. The request to the reviewer is in [REVIEW_REQUEST.md](REVIEW_REQUEST.md). This packet describes `main` as of #291. Nothing in it records a finding or a release decision.
+ 
+ This packet gives an independent reviewer what to review, where it is, and what we need answered. The review must assess the **pinned** protocol and implementation at one source revision, which the maintainer fixes when the review starts.
+ 
+@@ -8,7 +8,7 @@ This packet gives an independent reviewer what to review, where it is, and what
+ 
+ | Item | Where |
+ | --- | --- |
+-| Source revision under review | to be fixed at the start (a tag on `main`) |
++| Source revision under review | the `main` commit the review checks out, recorded on #45 and tagged `review/45` |
+ | Design and threat model | `docs/SYNC_DESIGN.md` |
+ | Post-quantum suite decision | `docs/decisions/0002-post-quantum-sync.md` |
+ | CRDT engine and merge semantics | `docs/decisions/0001-crdt-adoption.md` |
+@@ -22,7 +22,7 @@ This packet gives an independent reviewer what to review, where it is, and what
+ | User-facing guidance | `docs/SYNCING.md` |
+ | Verification map | `docs/SYNC_VERIFICATION.md` |
+ | Evidence records | `docs/evidence/`, `experiments/sync-prototype/evidence/` |
+-| Implementation | `crates/matters-sync` (codecs, crypto, authority), `crates/matters-core/src/storage` (sealing, receive, membership, checkpoints, migration), `crates/matters-sync-client`, `crates/matters-relay`, `crates/matters-sync-app` |
++| Implementation | `crates/matters-sync` (codecs, crypto, authority), `crates/matters-core/src/storage` (`sealing`, `receive`, `enrollment`, `membership`, `checkpoint`, `sync`, and `schema`, the one baseline schema, refused if it differs), `crates/matters-sync-client`, `crates/matters-relay`, `crates/matters-sync-app` |
+ | Dependency pins and licence policy | `Cargo.lock`, `deny.toml`, the `Cargo.toml` comments naming each decision |
+ 
+ To reproduce every gate, run `ci/check.sh`. The PostgreSQL-backed parts are in `docs/SYNC_VERIFICATION.md`.
+@@ -42,7 +42,7 @@ To reproduce every gate, run `ci/check.sh`. The PostgreSQL-backed parts are in `
+ 
+ **Writers and receive**
+ 
+-7. Can a revoked or stale writer's records, or a frozen lineage's, ever become applied state?
++7. Can a revoked or stale writer's records, or a frozen lineage's, ever become applied state? And can a device that applied a branch a signed closing prefix later excludes fail to say so? `Database::diverged_members` (`SYNC_DURABLE_RECEIVE.md`, "An excluded branch stays visible") is meant to find every such case from durable records, and never to report one that a missing link leaves unproven.
+ 8. Can a malicious member's checkpoint make an honest device with history apply, or lose, anything? A fresh device's limit is stated in SYNC_CHECKPOINTS.md.
+ 
+ **Service boundary and metadata**
+@@ -85,7 +85,7 @@ Before real users' data reaches a hosted pilot:
+ - **Hostile engine payloads.** A member's signed update or checkpoint is decoded by Loro, which bounds neither memory nor CPU time: an update under 100 bytes can decode to gigabytes, since Loro's op columns are run-length encoded. Each is decoded first in a child process, the app's own binary in check mode, under an address-space and CPU limit with a wall-clock deadline: 256 MiB and 10 s for an update; 512 MiB plus 96 MiB per MiB, and 10 s plus 2 s per MiB, for a snapshot; never more than half the machine's memory (`SYNC_DURABLE_RECEIVE.md`, "Engine resources", and `SYNC_CHECKPOINTS.md`, "Limits", give the measured honest peaks the budgets were chosen from). What exceeds its budget is refused for good, with its reason; decoding failures and panics are contained to the record. What remains: a hostile payload can spend its budget in the child once; one that passed is decoded again in the app; the state built by merging an update's operations is not bounded, only their decoding; an honest checkpoint larger than its budget is refused like a dishonest one; a device short of memory, whose child the system kills, retries the page rather than refusing it. Linux only.
+ - **Log growth.** The authority log is not compacted: it grows by one writer claim per writing open (an open's first seal; an open that writes nothing adds nothing) and with every membership change. A joining or recovering device holds it in memory within the client's caps (`docs/SYNC_KEY_DISTRIBUTION.md` gives the arithmetic), and the relay bounds it with the route's byte quota. The planned compaction is an admin-signed authority summary that replaces retired writers' claims and old epochs' envelopes; it is not implemented.
+ - **Waiting records.** A device keeps a bounded number of records it cannot authenticate yet. A flood of forgeries can push out a genuine one. The device reads the log again from it once the membership next changes, and once for each later change. A flood that outlasts every change keeps it out: in effect, that is the relay withholding it.
+-- **Frozen lineages.** A lineage frozen on fork evidence stays frozen until the admin removes the device; its closing frontier then decides which chain applies. A device that applied another branch before the fork became visible keeps what it applied. A replacement writer whose closed prefix holds a refused or frozen record never applies its content.
++- **Frozen lineages.** A lineage frozen on fork evidence stays frozen until the admin removes the device; its closing frontier then decides which chain applies. A device that applied another branch before the fork became visible keeps what it applied. It finds this from its durable records (`Database::diverged_members`, #291), and its Sync dialog then says its tasks may differ from the other devices, instead of a healthy status, after the forked device is removed and across restarts. Nothing repairs it yet (#282): the user compares the devices' tasks, or stops syncing on this device, which keeps its copy. Only received chains are checked, so finding nothing is not proof that every device holds the same tasks. A replacement writer whose closed prefix holds a refused or frozen record never applies its content.
+ - **Update trust.** A compromised update channel is a compromised endpoint. Releases are cut by a workflow that attests SLSA build provenance, signed through Sigstore with the workflow's GitHub identity, for both Flatpak bundles and the relay image, and publishes a `SHA256SUMS` file (`docs/RELEASING.md` gives the checks). No release has been cut yet. Provenance binds a file to the commit and workflow run that built it; it does not show the source was benign, and rests on who can push a tag or change the workflow. There is no signed update channel yet: no GPG-signed Flatpak repository or bundle, and no Flathub listing. Each needs a key the maintainer holds (Flathub signs with its own), and is a maintainer step. Until then a user checks each release by hand before installing it, nothing checks an update automatically, and no claim about resisting future impersonation through updates can be made.
+ 
+ ## 6. Claims, bounded by evidence (draft)
