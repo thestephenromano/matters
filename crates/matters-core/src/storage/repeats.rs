@@ -39,6 +39,8 @@ impl Database {
     /// by its id, if it had none); any other task of the series carrying a
     /// rule gives it up. The rule starts on the task's date; a task with no
     /// date, or deferred to Someday, is scheduled for `today`.
+    /// The original task, alone in its series, starts its occurrence on
+    /// that date too. Established occurrences keep their identity.
     pub fn set_task_repeat(&self, id: &str, rule: Option<RepeatRule>, today: Date) -> Result<()> {
         self.batch(|w| w.set_task_repeat(id, rule, today))
     }
@@ -151,9 +153,20 @@ impl Writer<'_> {
                         "UPDATE tasks SET repeat_rule = NULL WHERE repeat_series = ?1 AND id != ?2",
                         params![series, id],
                     )?;
+                    // A lone original task can start afresh without its old
+                    // date making another occurrence on the new start day.
+                    // Other occurrences (even stopped or trashed) retain the
+                    // series' history. A generated task's date is part of its
+                    // deterministic id, even if it is the only one left.
                     tx.execute(
                         "UPDATE tasks SET repeat_rule = ?2, repeat_series = ?3,
-                         repeat_date = COALESCE(repeat_date, ?4),
+                         repeat_date = CASE
+                             WHEN id = ?3 AND NOT EXISTS (
+                                 SELECT 1 FROM tasks AS other
+                                 WHERE other.repeat_series = ?3 AND other.id != ?1
+                             ) THEN ?4
+                             ELSE COALESCE(repeat_date, ?4)
+                         END,
                          start_date = ?4, is_someday = 0,
                          time_of_day = CASE WHEN ?5 THEN time_of_day END, updated_at = ?6
                      WHERE id = ?1",
