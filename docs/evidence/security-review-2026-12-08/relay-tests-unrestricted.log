@@ -1,0 +1,322 @@
+== matters-relay against PostgreSQL
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/debug/build/matters-relay/9a55cd0b9a359f9b/out/matters_relay-9a55cd0b9a359f9b)
+
+running 3 tests
+test hints::tests::payloads_round_trip_and_refuse_garbage ... ok
+test store::tests::the_authority_cache_keeps_each_routes_newest_replay_and_is_bounded ... ok
+test api::tests::buckets_are_bounded_and_idle_ones_make_room ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running unittests src/main.rs (target/debug/build/matters-relay/2372cf95e3e723fa/out/matters_relay-2372cf95e3e723fa)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/api_tests.rs (target/debug/build/matters-relay/6811daec0f085e43/out/api_tests-6811daec0f085e43)
+
+running 7 tests
+test health_readiness_and_redacted_metrics ... ok
+test the_roots_session_reads_the_authority_log_and_publishes_only_a_recovery ... ok
+test errors_carry_the_contracts_codes_and_statuses ... ok
+test the_newest_checkpoint_parts_are_found_without_reading_the_log ... ok
+test sessions_are_single_use_short_lived_and_end_with_membership ... ok
+test a_device_signs_in_uploads_and_pages_over_http ... ok
+test the_enrollment_mailbox_holds_requests_for_the_admin_only ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.49s
+
+     Running tests/conformance.rs (target/debug/build/matters-relay/f0e38bdd5dc334e4/out/conformance-f0e38bdd5dc334e4)
+
+running 4 tests
+test the_fixtures_limits_are_the_relays ... ok
+test the_database_password_is_read_from_a_secret_file ... ok
+test a_database_outage_answers_unavailable_and_acknowledges_nothing ... ok
+matters-relay: new generation on 2 routes
+matters-relay: new generation on 2 routes
+test every_conformance_scenario_passes_against_the_real_binary ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.13s
+
+     Running tests/fuzz_replay.rs (target/debug/build/matters-relay/6d643e17e1892188/out/fuzz_replay-6d643e17e1892188)
+
+running 2 tests
+test every_corpus_and_regression_input_passes_its_target ... ok
+test the_targets_take_garbage_truncations_and_flips_without_panicking ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/operations_tests.rs (target/debug/build/matters-relay/210177ce5f797275/out/operations_tests-210177ce5f797275)
+
+running 7 tests
+test requests_without_a_session_are_limited_by_route_and_device ... ok
+test a_rate_limit_answers_429_with_a_retry_time_and_refills ... ok
+test a_record_quota_refuses_before_storing ... ok
+test the_server_bounds_slow_peers_long_requests_and_concurrency ... ok
+test a_hint_follows_each_committed_record_and_never_a_duplicate ... ok
+test a_hint_socket_ends_with_its_devices_membership_or_session ... ok
+test export_and_import_keep_every_byte_under_a_new_generation ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.97s
+
+     Running tests/store_tests.rs (target/debug/build/matters-relay/c268903ac86c9094/out/store_tests-c268903ac86c9094)
+
+running 13 tests
+test an_older_relay_refuses_a_database_a_newer_one_migrated ... ok
+test writer_claims_past_4096_are_stored_and_only_the_byte_quota_refuses_them ... ok
+test the_authority_log_stores_only_what_its_signers_may_publish ... ok
+test pages_resume_by_cursor_stop_at_their_high_water_and_refuse_old_generations ... ok
+test forks_are_kept_as_evidence_once_and_never_unverified ... ok
+test transitions_pass_a_full_quota_but_a_route_stores_a_bounded_number ... ok
+test appends_are_idempotent_conflicts_permanent_and_routing_checked ... ok
+test membership_transitions_authorize_uploads_and_are_verified_first ... ok
+test a_database_from_an_earlier_pre_release_schema_is_refused_unchanged ... ok
+test provisioning_verifies_the_genesis_against_the_root ... ok
+test a_quota_refuses_before_storing_anything ... ok
+test concurrent_appends_get_gapless_sequences_and_duplicates_one_record ... ok
+test pages_hold_a_bounded_number_of_bytes_and_always_one_entry ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.67s
+
+   Doc-tests matters_relay
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+== matters-sync-client against the relay
+   Compiling quote v1.0.47
+   Compiling ring v0.17.14
+   Compiling indexmap v2.14.2
+   Compiling serde_json v1.0.157
+   Compiling rustls v0.23.46
+   Compiling getrandom v0.2.17
+   Compiling hash32 v0.2.1
+   Compiling num-traits v0.2.19
+   Compiling hash32 v0.3.1
+   Compiling rustix v1.1.6
+   Compiling atoi v2.0.0
+   Compiling winnow v1.0.5
+   Compiling linux-raw-sys v0.12.1
+   Compiling axum-core v0.5.6
+   Compiling heapless v0.9.4
+   Compiling heapless v0.8.0
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling syn v1.0.109
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling toml v1.2.1+spec-1.1.0
+   Compiling rustls-webpki v0.103.17
+   Compiling enum-as-inner v0.5.1
+   Compiling tempfile v3.27.0
+   Compiling darling_core v0.20.11
+   Compiling logos-codegen v0.15.1
+   Compiling synstructure v0.14.0
+   Compiling zeroize_derive v1.5.0
+   Compiling tracing-attributes v0.1.31
+   Compiling thiserror-impl v1.0.69
+   Compiling enum-as-inner v0.6.1
+   Compiling enum_dispatch v0.3.13
+   Compiling zeroize v1.9.2
+   Compiling serde_derive v1.0.229
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling thiserror-impl v2.0.21
+   Compiling libcrux-macros v0.0.4
+   Compiling tokio-macros v2.7.2
+   Compiling futures-macro v0.3.34
+   Compiling derive_arbitrary v1.5.0
+   Compiling prometheus-client-derive-encode v0.5.1
+   Compiling rustls-pki-types v1.16.0
+   Compiling hpke-rs-crypto v0.8.0
+   Compiling bip39 v3.0.0
+   Compiling libcrux-hacl-rs v0.0.6
+   Compiling libcrux-ml-dsa v0.0.11
+   Compiling logos-derive v0.15.1
+   Compiling rustls-native-certs v0.8.5
+   Compiling tokio v1.54.1
+   Compiling thiserror v1.0.69
+   Compiling arbitrary v1.5.0
+   Compiling logos v0.15.1
+   Compiling tracing v0.1.44
+   Compiling interim v0.2.2
+   Compiling futures-util v0.3.34
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.4
+   Compiling thiserror v2.0.21
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling cobs v0.3.0
+   Compiling darling_macro v0.20.11
+   Compiling darling v0.20.11
+   Compiling serde_columnar_derive v0.3.7
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_collections v2.4.0
+   Compiling icu_locale_core v2.4.0
+   Compiling serde v1.0.229
+   Compiling icu_provider v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling smallvec v1.16.5
+   Compiling either v1.19.0
+   Compiling heapless v0.7.17
+   Compiling loro_fractional_index v1.18.0
+   Compiling parking_lot_core v0.9.12
+   Compiling icu_normalizer v2.4.0
+   Compiling loro-rle v1.6.0
+   Compiling rusqlite v0.43.0
+   Compiling itertools v0.11.0
+   Compiling itertools v0.12.1
+   Compiling parking_lot v0.12.5
+   Compiling quick_cache v0.6.24
+   Compiling futures-intrusive v0.5.0
+   Compiling prometheus-client v0.26.0
+   Compiling postcard v1.1.3
+   Compiling idna_adapter v1.2.2
+   Compiling libcrux-sha2 v0.0.9
+   Compiling libcrux-curve25519 v0.0.9
+   Compiling libcrux-poly1305 v0.0.7
+   Compiling idna v1.1.0
+   Compiling libcrux-chacha20poly1305 v0.0.10
+   Compiling url v2.5.9
+   Compiling libcrux-aead v0.0.10
+   Compiling serde_columnar v0.3.14
+   Compiling generic-btree v0.10.8
+   Compiling loro-common v1.19.0
+   Compiling sqlx-core v0.9.1
+   Compiling tungstenite v0.29.0
+   Compiling rustls-platform-verifier v0.7.1
+   Compiling libcrux-p256 v0.0.9
+   Compiling libcrux-hmac v0.0.9
+   Compiling loro-delta v1.19.0
+   Compiling libcrux-hmac-drbg v0.0.2
+   Compiling libcrux-hkdf v0.0.9
+   Compiling tokio-util v0.7.20
+   Compiling tokio-rustls v0.26.6
+   Compiling tower v0.5.3
+   Compiling tokio-stream v0.1.19
+   Compiling tokio-tungstenite v0.29.0
+   Compiling loro-kv-store v1.19.1
+   Compiling tower-http v0.6.11
+   Compiling h2 v0.4.20
+   Compiling libcrux-ecdh v0.0.9
+   Compiling libcrux-kem v0.0.10
+   Compiling loro-internal v1.19.2
+   Compiling hpke-rs-libcrux v0.8.0
+   Compiling hpke-rs v0.8.0
+   Compiling matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync)
+   Compiling sqlx-postgres v0.9.1
+   Compiling hyper v1.12.0
+   Compiling hyper-util v0.1.21
+   Compiling sqlx-macros-core v0.9.1
+   Compiling hyper-rustls v0.27.10
+   Compiling axum v0.8.9
+   Compiling reqwest v0.13.5
+   Compiling sqlx-macros v0.9.1
+   Compiling sqlx v0.9.1
+   Compiling matters-sync-client v0.1.0 (/home/stephen/Development/matters/crates/matters-sync-client)
+   Compiling matters-relay v0.1.0 (/home/stephen/Development/matters/crates/matters-relay)
+   Compiling loro v1.19.1
+   Compiling matters-core v0.1.0 (/home/stephen/Development/matters/crates/matters-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 32.45s
+     Running unittests src/lib.rs (target/debug/build/matters-sync-client/2948ab64a47bcebb/out/matters_sync_client-2948ab64a47bcebb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/client_tests.rs (target/debug/build/matters-sync-client/0e5c27c7a8295a18/out/client_tests-0e5c27c7a8295a18)
+
+running 9 tests
+test a_stalled_relay_never_blocks_local_edits ... ok
+test a_lost_collection_is_recovered_from_its_words_through_the_relay ... ok
+test running_clients_follow_each_other_through_hints ... ok
+test a_removed_device_is_told_and_keeps_working_locally ... ok
+test two_devices_converge_through_the_relay ... ok
+test a_new_device_starts_from_the_newest_checkpoint ... ok
+test a_device_joins_through_the_relay_mailbox ... ok
+test lost_acknowledgements_and_a_relay_restore_duplicate_nothing ... ok
+test a_relay_restored_from_a_backup_loses_nothing_its_devices_still_hold ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.74s
+
+     Running tests/convergence_tests.rs (target/debug/build/matters-sync-client/8067e1b1899fd8c8/out/convergence_tests-8067e1b1899fd8c8)
+
+running 1 test
+test recorded_schedules_converge has been running for over 60 seconds
+test recorded_schedules_converge ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 64.05s
+
+     Running tests/fuzz_replay.rs (target/debug/build/matters-sync-client/b72062733356f94c/out/fuzz_replay-b72062733356f94c)
+
+running 3 tests
+test the_page_seeds_are_pages_the_client_accepts ... ok
+test every_corpus_and_regression_input_passes_its_target ... ok
+test the_targets_reject_garbage_and_truncations_without_panicking ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/hostile_relay_tests.rs (target/debug/build/matters-sync-client/5aed54cf4ae7cf2b/out/hostile_relay_tests-5aed54cf4ae7cf2b)
+
+running 14 tests
+test only_https_reaches_a_relay_off_this_machine ... ok
+test a_cursor_that_never_advances_is_a_relay_error ... ok
+test a_relay_asking_to_wait_for_ever_is_retried_within_ten_minutes ... ok
+test a_device_the_restored_relay_forgot_publishes_its_membership_and_signs_in ... ok
+test a_refused_control_is_set_aside_and_the_round_pulls ... ok
+test a_high_water_below_the_cursor_is_a_generation_change ... ok
+test a_hints_connection_that_never_opens_blocks_nothing ... ok
+test an_oversized_body_is_a_relay_error ... ok
+test a_device_its_own_authority_removed_is_not_a_member ... ok
+test a_generation_change_republishes_every_known_control ... ok
+test a_generation_change_republishes_after_a_restart ... ok
+test a_forged_envelope_cannot_make_a_device_skip_a_transition ... ok
+test a_relay_behind_is_told_apart_from_a_removal ... ok
+test a_record_a_flood_pushed_out_is_read_again_after_the_rotation ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.45s
+
+   Doc-tests matters_sync_client
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+== matters-sync-app against the relay
+   Compiling matters-sync-client v0.1.0 (/home/stephen/Development/matters/crates/matters-sync-client)
+   Compiling matters-sync-app v0.1.0 (/home/stephen/Development/matters/crates/matters-sync-app)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.47s
+     Running unittests src/lib.rs (target/debug/build/matters-sync-app/5246f3a02115fc64/out/matters_sync_app-5246f3a02115fc64)
+
+running 2 tests
+test tests::a_relay_behind_is_told_apart_from_a_removal ... ok
+test tests::received_edits_outside_a_closing_prefix_cannot_look_synced ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.55s
+
+     Running tests/app_tests.rs (target/debug/build/matters-sync-app/220ada6ec974b7ec/out/app_tests-220ada6ec974b7ec)
+
+running 9 tests
+test an_invitation_is_registered_off_the_callers_thread ... ok
+test a_relay_is_reached_over_https_or_on_this_machine_only ... ok
+test a_reload_refused_changes_nothing ... ok
+test an_invitation_the_relay_cannot_take_is_reported ... ok
+test an_edit_is_unsent_as_soon_as_sync_is_asked_for ... ok
+test a_refused_leave_shows_what_is_unsent_now ... ok
+test a_superseded_session_reloads_and_writes_again ... ok
+test leaving_while_the_client_retries_always_leaves ... ok
+test a_collection_from_creation_to_recovery ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.95s
+
+   Doc-tests matters_sync_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

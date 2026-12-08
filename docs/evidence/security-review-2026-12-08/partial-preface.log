@@ -1,0 +1,23 @@
+   Compiling matters-relay v0.1.0 (/home/stephen/Development/matters/crates/matters-relay)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.41s
+     Running tests/issue45_preface.rs (target/debug/build/matters-relay/a791a5c1f8fdc2be/out/issue45_preface-a791a5c1f8fdc2be)
+
+running 1 test
+prefix=[], closed_within_700ms=true
+prefix=[71, 69, 84, 32, 47, 32, 72, 84, 84, 80, 47, 49, 46, 49, 13, 10], closed_within_700ms=true
+prefix=[80], closed_within_700ms=false
+prefix=[80, 82, 73, 32, 42, 32, 72, 84, 84, 80, 47, 50, 46, 48, 13, 10], closed_within_700ms=false
+
+thread 'partial_protocol_preface_must_obey_header_deadline' (204740) panicked at crates/matters-relay/tests/issue45_preface.rs:42:5:
+incomplete protocol detection bypassed the 100 ms header deadline: [true, true, false, false]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test partial_protocol_preface_must_obey_header_deadline ... FAILED
+
+failures:
+
+failures:
+    partial_protocol_preface_must_obey_header_deadline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.61s
+
+error: test failed, to rerun pass `-p matters-relay --test issue45_preface`

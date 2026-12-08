@@ -1,0 +1,98 @@
+[
+  {
+    "name": "Qt UI tests (reduced)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811035380"
+  },
+  {
+    "name": "core mutants in the diff (shard 3/4)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811035879"
+  },
+  {
+    "name": "sync parsers fuzzed",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811035951"
+  },
+  {
+    "name": "core mutants in the diff (shard 2/4)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811035959"
+  },
+  {
+    "name": "control style under COSMIC's theme",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811035996"
+  },
+  {
+    "name": "workspace tests",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811036036"
+  },
+  {
+    "name": "self-hosted relay image",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811036169"
+  },
+  {
+    "name": "relay against PostgreSQL",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811036170"
+  },
+  {
+    "name": "Flatpak x86_64 (build, install, start, update)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811036264"
+  },
+  {
+    "name": "core coverage (floor in ci/coverage.sh)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811036313"
+  },
+  {
+    "name": "lint (fmt, clippy, docs, deny, hygiene)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811036414"
+  },
+  {
+    "name": "core mutants in the diff (shard 1/4)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811036461"
+  },
+  {
+    "name": "Qt UI tests (animations)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811036494"
+  },
+  {
+    "name": "Flatpak aarch64 (build, install, start, update)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811036536"
+  },
+  {
+    "name": "core mutants in the diff (shard 0/4)",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147811037062"
+  },
+  {
+    "name": "clippy and tests",
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/thestephenromano/matters/actions/runs/48160399768/job/147818281930"
+  }
+]
