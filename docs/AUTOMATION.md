@@ -197,7 +197,8 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 | `place` | Organise; Areas for an area | `id`, optional `after`: the item it follows. Without `after` it goes first. A task needs `view`, the list it is ordered in: `inbox`, `today`, `project:<id>` or `area:<id>`. A heading is ordered in its project, a project among its area's projects (or those in no area), an area among the sidebar's areas, and a checklist item in its task's checklist. |
 | `tag`, `untag` | Organise; Areas for an area | `id` of a task, project or area; `tag`, an existing tag's name |
 | `check` | Organise | `id` of a checklist item; optional `done` (b, default true) |
-| `trash`, `restore` | Trash | `id` of a task, project or area. An area needs Areas too. |
+| `trash`, `restore` | Trash | `id` of a task, project or area. An area needs Areas too. A project goes to the Trash with its headings and tasks, an area with its projects and tasks, as in the window; `restore` puts it back exactly where it was, with them, and leaves in the Trash what was trashed on its own before. Trashing what is in the Trash changes nothing. |
+| `delete` | Trash | `id` of a heading or checklist item, which have no Trash (#209). A heading's tasks stay in its project, above the headings, as in the window. A task, project or area is refused: it goes to the Trash. |
 
 **Refs.** A change that creates something may give it a `ref`. A later change in the same batch can then name it as `ref:<name>`, wherever it takes an ID. That makes "a project with its tasks" one batch.
 
@@ -213,7 +214,9 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 
 **Areas and Organise.** A change to an area (making, renaming, tagging, ordering or trashing one) needs Areas; `tag`, `untag` and `place` on any other item need Organise (#208). Which one an item needs is settled when the batch finds the item, so before the batch a client needs at least one of the two, and is refused otherwise, without the batch looking for the item. Filing a project in an area, or taking it out (`move`), changes the project, so it needs Organise, as moving a task into an area does.
 
-**The Links client** (`matters://` links, #69) never trashes or restores anything and never changes areas, whatever it was allowed.
+**Nothing is destroyed.** No method and no operation empties the Trash or deletes a task, project or area for good (#209). That is the one action that can't be undone, and with sync on it removes the items on every device, so it stays with the user, in the window. `delete` removes only headings and checklist items, which the window deletes too, and undoing the batch makes them again.
+
+**The Links client** (`matters://` links, #69) never trashes, restores or deletes anything and never changes areas, whatever it was allowed.
 
 ### `ApplyAndView(token s, changes aa{sv}, options a{sv}, view s) → (results aa{sv}, revision s, items aa{sv})`
 
@@ -233,10 +236,10 @@ A preview is refused for the same reasons the batch would be, with the same erro
 
 Each batch `Apply` makes is recorded on this device, in the same transaction, so a batch that is applied is always recorded and a refused one never is (#204, `matters_core::history`). The record holds the client's ID and name, the time, and every item the batch changed, with an image of each before and after. A retried `request` adds nothing, and nor does a batch that left every item as it was. The record is never synced. It keeps the actions of the last 14 days, up to the newest 100; whichever limit is reached first applies.
 
-An action is undone as one step, from the window. Every item it changed goes back as it was, through the same operations the window uses, to its place in its lists too. A batch that only reorders is an action like any other (#207): placing an item records the list it is placed in, since placing can renumber its neighbours. Items it made go to the Trash; checklist items, which have no Trash, are deleted. The following are left as they are and listed to the user:
+An action is undone as one step, from the window. Every item it changed goes back as it was, through the same operations the window uses, to its place in its lists too. A batch that only reorders is an action like any other (#207): placing an item records the list it is placed in, since placing can renumber its neighbours. Items it made go to the Trash; checklist items, which have no Trash, are deleted. A heading or checklist item it deleted is made again, with its ID, as the window's own Undo makes it, and the tasks that were under a heading go back under it (#209). The following are left as they are and listed to the user:
 
 - an item changed since the action (in the window, by another client or by sync). Order positions don't count, since moving other items can renumber them;
-- an item gone since (the Trash was emptied);
+- an item gone since (the Trash was emptied), and a deleted heading or checklist item whose project or task has gone since, which can't be made again;
 - an item the action made that now holds items it did not make, and a project the action reopened that now has other open tasks;
 - a heading the action moved to another project that now holds tasks it did not move, and the tasks that moved with it, which can only go back under it.
 
@@ -297,6 +300,14 @@ There is no method to undo over the interface: undoing an agent's action is the 
 - an unknown or trashed place;
 - dates that read differently by locale;
 - with sync on, a batch is one journal row and the engine agrees with the rows.
+
+`crates/matters-automation/tests/trash.rs` covers the Trash (#209):
+- trashing and putting back an area, a project and a task restores every row exactly, the contents of an area and a project included, and leaves in the Trash a task trashed on its own before its project; trashing again changes nothing; a batch trashing an area and a task is undone in one step;
+- deleting a heading leaves its tasks in the project, above the headings; deleting a ticked checklist item removes it; undo makes both again, with the heading's tasks under it;
+- with sync on, a deletion and its undo are records the engine agrees with;
+- a deleted heading whose project was emptied from the Trash since is left and reported, and the rest of the action is undone;
+- `delete` is refused for a task, project or area, and without Trash, and always for the Links client;
+- the interface's methods are exactly the known ones, none empties the Trash; no operation does, even on items in the Trash; and no code of the interface or of `matters` calls `empty_trash`.
 
 `crates/matters-automation/tests/preview.rs` covers `ApplyAndView`:
 - a preview gives the view the batch gives once made on the same revision, and changes, records and reloads nothing; the batch made is one action, undone in one step, order included;

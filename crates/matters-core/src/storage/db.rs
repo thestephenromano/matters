@@ -553,45 +553,7 @@ impl Database {
     /// Undo [`Self::delete_heading`]: the heading comes back, with the tasks
     /// that were under it and are still in its project without a heading.
     pub fn restore_heading(&self, deleted: &DeletedHeading) -> Result<()> {
-        let now = crate::clock::now_millis();
-        let h = &Heading {
-            updated_at: now,
-            ..deleted.heading.clone()
-        };
-        self.write(
-            now,
-            |tx| {
-                tx.execute(
-                    "INSERT INTO headings (id, project_id, title, sort_order, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![
-                        h.id,
-                        h.project_id,
-                        h.title,
-                        h.sort_order,
-                        h.created_at,
-                        h.updated_at
-                    ],
-                )?;
-                let mut stmt = tx.prepare(
-                    "UPDATE tasks SET heading_id = ?1, updated_at = ?4
-                     WHERE id = ?2 AND project_id = ?3 AND heading_id IS NULL",
-                )?;
-                let mut back = Vec::new();
-                for task in &deleted.task_ids {
-                    if stmt.execute(params![h.id, task, h.project_id, now])? > 0 {
-                        back.push(task.clone());
-                    }
-                }
-                Ok(back)
-            },
-            |tx, back| {
-                let mut commands = super::sync::create_heading(tx, h)?;
-                commands.extend(super::sync::refile_in_order(tx, back)?);
-                Ok(commands)
-            },
-        )
-        .map(|_| ())
+        self.batch(|w| w.restore_heading(deleted))
     }
 
     // =========================================================================
@@ -1484,6 +1446,50 @@ impl Writer<'_> {
             })?;
             w.create_heading(heading)
         })
+    }
+
+    /// [`Database::restore_heading`], in this batch: undoing an outside
+    /// action that deleted a heading too (#209).
+    pub fn restore_heading(&mut self, deleted: &DeletedHeading) -> Result<()> {
+        let now = crate::clock::now_millis();
+        let h = &Heading {
+            updated_at: now,
+            ..deleted.heading.clone()
+        };
+        self.write(
+            now,
+            |tx| {
+                tx.execute(
+                    "INSERT INTO headings (id, project_id, title, sort_order, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        h.id,
+                        h.project_id,
+                        h.title,
+                        h.sort_order,
+                        h.created_at,
+                        h.updated_at
+                    ],
+                )?;
+                let mut stmt = tx.prepare(
+                    "UPDATE tasks SET heading_id = ?1, updated_at = ?4
+                     WHERE id = ?2 AND project_id = ?3 AND heading_id IS NULL",
+                )?;
+                let mut back = Vec::new();
+                for task in &deleted.task_ids {
+                    if stmt.execute(params![h.id, task, h.project_id, now])? > 0 {
+                        back.push(task.clone());
+                    }
+                }
+                Ok(back)
+            },
+            |tx, back| {
+                let mut commands = super::sync::create_heading(tx, h)?;
+                commands.extend(super::sync::refile_in_order(tx, back)?);
+                Ok(commands)
+            },
+        )
+        .map(|_| ())
     }
 
     /// [`Database::delete_heading`], in this batch.

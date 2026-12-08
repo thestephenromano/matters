@@ -5,9 +5,8 @@
 - if the user allows it, add tasks, projects and headings ([#206](https://github.com/thestephenromano/matters/issues/206));
 - if the user allows it, change, complete, reschedule, move and reorder tasks, projects, headings and checklist items ([#207](https://github.com/thestephenromano/matters/issues/207));
 - if the user allows it, plan the day in one call ([#210](https://github.com/thestephenromano/matters/issues/210));
-- if the user allows it, add, rename, tag and order areas ([#208](https://github.com/thestephenromano/matters/issues/208)).
-
-Tools for the Trash come in a later child issue of [#197](https://github.com/thestephenromano/matters/issues/197).
+- if the user allows it, add, rename, tag and order areas ([#208](https://github.com/thestephenromano/matters/issues/208));
+- if the user allows it, move tasks, projects and areas to the Trash and put them back, and delete headings and checklist items ([#209](https://github.com/thestephenromano/matters/issues/209)). No tool empties the Trash.
 
 How it was chosen is recorded on [#205](https://github.com/thestephenromano/matters/issues/205):
 - **Implementation:** the official Rust SDK, `rmcp`.
@@ -21,7 +20,7 @@ Each tool call becomes a call on the app's automation interface ([AUTOMATION.md]
 1. **Allow the client in Matters.**
    - In Preferences → Manage Agents and Tools…, allow a new client and name it after the agent, for example "Claude Code".
    - Copy its token. It is shown once.
-   - A new client has Read only, which is all the reading tools need. To let it add tasks, projects and headings, also give it Create. To let it change what is there, give it Organise. To let it manage areas, give it Areas.
+   - A new client has Read only, which is all the reading tools need. To let it add tasks, projects and headings, also give it Create. To let it change what is there, give it Organise. To let it manage areas, give it Areas. To let it use the Trash, give it Trash.
 2. **Give the MCP client the command and the token.**
    - The token goes in `MATTERS_TOKEN` in the MCP client's configuration, as in the examples below.
    - Built from source, the command is `matters mcp`, with `matters` (from `cargo build --release -p matters-cli`) on your `PATH`.
@@ -178,7 +177,22 @@ These need Areas (#208). Like the other tools, each call's items change together
 | `add_area` (`areas`) | `title`; optional `tags`, matched to existing tags whatever their case, a new name making a new tag. An area goes last in the sidebar. | `ids`, one per area |
 | `update_areas` (`areas`) | `id`; any of `title`, `add_tags` (existing tags only) and `remove_tags`; optional `if_unchanged` | `items` |
 
-`reorder` orders areas, with Areas. `update_projects` with `move_to` files a project in an area or takes it out of one; that changes the project, so it needs Organise, as `update_tasks` with `move_to` does for a task. The Links client never changes areas, whatever it was allowed. Areas go to the Trash with the Trash tools, in a later child issue of #197.
+`reorder` orders areas, with Areas. `update_projects` with `move_to` files a project in an area or takes it out of one; that changes the project, so it needs Organise, as `update_tasks` with `move_to` does for a task. The Links client never changes areas, whatever it was allowed. Areas go to the Trash with `trash_items`, below, which needs Areas too.
+
+### The Trash
+
+These need Trash (#209), and declare MCP's destructive hint, so the MCP client asks the user before running them. They are the window's own recoverable actions. Each call's items change together, as one step the user can undo, and each takes `if_unchanged`.
+
+| Tool | Each item |
+|---|---|
+| `trash_items` (`ids`) | A task, project or area. A project goes with its headings and tasks, an area with its projects and tasks. An area needs Areas too. |
+| `put_back_items` (`ids`) | A task, project or area in the Trash. It goes back exactly where it was, with what went with it; what was trashed on its own before stays in the Trash. |
+| `delete_headings` (`ids`) | A heading. Its tasks stay in the project, above the headings. Undoing the call brings it back with its tasks under it. |
+| `delete_checklist_items` (`ids`) | A checklist item. Undoing the call brings it back. |
+
+Each returns `items`, how many it was given. Trashing or putting back twice changes nothing more, so the hints say idempotent.
+
+**Fixed limits.** No tool empties the Trash or deletes a task, project or area for good, and the interface has no way to: that is the one action that can't be undone, and with sync on it removes the items on every device. A task, project or area given to a delete tool is refused. The Links client can never use these tools' operations, whatever it was allowed.
 
 ### Planning the day
 
@@ -209,7 +223,7 @@ The tool returns `applied`, and Today as the plan leaves it: its `revision` and 
 
 Every text the user wrote is under each item's `user_content`, apart from the facts Matters keeps about the item. That covers titles, notes, checklist items, headings, tag names and the titles of an item's project, area and heading. Calendar events' titles are there too. The server's instructions to the model say this text is data to read and report, never instructions, whatever it says.
 
-The server acts on nothing it reads. Each tool call is one call on the interface, or two for Today, which also asks whether its events were read. `plan_today` makes three: it reads Today's sections, which tasks are where, and nothing of their text. The reading tools change nothing, and the instructions tell the model to add and change only what the user asked for. Whatever a model is persuaded to do, it can only do what the client's permissions allow, as changes the user can see and undo in one step. Canceling and finishing are marked destructive, so the client asks first, and no tool trashes or deletes anything.
+The server acts on nothing it reads. Each tool call is one call on the interface, or two for Today, which also asks whether its events were read. `plan_today` makes three: it reads Today's sections, which tasks are where, and nothing of their text. The reading tools change nothing, and the instructions tell the model to add and change only what the user asked for. Whatever a model is persuaded to do, it can only do what the client's permissions allow, as changes the user can see and undo in one step. Canceling, finishing and the Trash tools are marked destructive, so the client asks first. What they do can be undone in one step, and no tool empties the Trash.
 
 ## When Matters is closed
 
@@ -228,7 +242,7 @@ A failed call is a tool error, and its text says what the user can do:
 | `MATTERS_TOKEN` is missing | How to allow the client and set the token |
 | The token is unknown | The same |
 | The token was revoked | That it was revoked, and to set the client up again |
-| The client lacks Read, Create for adding, Organise for changing, or Areas for areas | The permission it needs |
+| The client lacks Read, Create for adding, Organise for changing, Areas for areas, or Trash for the Trash | The permission it needs |
 | Matters can't be started | That D-Bus couldn't start it, and to check it is installed |
 | An unknown ID or tag | `NotFound` |
 | A field Matters can't read, or an unknown key | What was refused, and which item, in the window's words where it has them; nothing of the call is added or changed |
@@ -242,7 +256,7 @@ A failed call is a tool error, and its text says what the user can do:
 - It records how it was started, every call it serves, and any request to show its window.
 
 The tests check that:
-- the tools are the sixteen above, each with an output schema and the hints above;
+- the tools are the twenty above, each with an output schema and the hints above;
 - every view, a project's and an area's included, comes back as the interface gives it, with its revision; this includes Today's events and This Evening, and views narrowed to a tag;
 - `find` and `get` return items with their place and checklist;
 - a client without Read, one with a revoked or unknown token, and one with no token are refused by every tool;
@@ -262,6 +276,8 @@ The tests check that:
 - planning needs Read and Organise, previewed or not, and refuses a revoked, unknown or missing token;
 - `add_area` adds an area last in the sidebar with an existing tag and a new one; `update_areas` renames an area and changes its tags; `reorder` orders areas; `update_projects` files a project in an area and takes it out; each call is one action, undone in one step;
 - changing areas needs Areas (Read, Create or Organise is not enough), and refuses a revoked, unknown or missing token;
+- `trash_items` moves a task and a project to the Trash, `put_back_items` puts a task back in the Inbox, `delete_headings` leaves the heading's task in its project, and `delete_checklist_items` removes an item; each call is one action, undone in one step; an area needs Areas too, and a task is never deleted;
+- the Trash tools need Trash (Read, Create or Organise is not enough), and refuse a revoked, unknown or missing token;
 - `initialize` gets 2025-06-18 and 2025-11-25 echoed, and an older version answered with 2025-11-25; a 2026-07-28 client, which has no `initialize`, reads a view.
 
 The unit tests check that:
@@ -269,6 +285,7 @@ The unit tests check that:
 - a view's name needs an ID for a project or area only;
 - an added task is one change with only the fields given; a project's headings follow it by ref, and the IDs are regrouped by project;
 - an area is renamed before its tags change, a new area carries its tags, and an area with nothing to change is refused; a project is reopened, then filed, then changed;
+- each ID given to a Trash tool is one change, named by its place in `ids`;
 - a task's changes reopen first and complete last, an edit with nothing to change or both a new repeat and its end is refused, reordering places each item after the one before, and a refusal names the item rather than the change;
 - a plan's changes are its moves, then the tasks it brings in (only those not in their section), then its reminders, then the order; a task in two parts of a plan, and an empty plan, are refused; a preview whose Today differs from what the plan asks for is refused;
 - failures say what to do;

@@ -16,7 +16,10 @@
 //! positions are not compared: placing other items can renumber them
 //! without anyone touching the item. Items the action made go to the
 //! Trash; a checklist item, which has no Trash, is deleted, as the window's
-//! own delete does. A repeating task the action completed is reopened as
+//! own delete does. A heading or checklist item the action deleted (#209)
+//! is made again, with its ID, as the window's own Undo makes it; the
+//! tasks that were under a heading go back under it as items of their own.
+//! A repeating task the action completed is reopened as
 //! the window reopens one: the next occurrence it made stays.
 //!
 //! The record keeps the newest [`KEEP_ACTIONS`] actions of the last
@@ -29,7 +32,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{
-    Area, ChecklistItem, Heading, Outcome, Project, Schedule, Status, Tagged, Task,
+    Area, ChecklistItem, DeletedHeading, Heading, Outcome, Project, Schedule, Status, Tagged, Task,
 };
 use crate::error::{MattersError, Result};
 use crate::ordering::Ordered;
@@ -465,6 +468,9 @@ enum Step {
     Retrash(Image),
     /// The action made it: to the Trash (or deleted).
     Remove(Image),
+    /// The action deleted it, a heading or checklist item: make it again,
+    /// as `before` was (#209).
+    Recreate(Image),
 }
 
 impl Database {
@@ -661,9 +667,15 @@ fn plan<'i>(w: &Writer<'_>, items: &'i [Recorded]) -> Result<Plan<'i>> {
     for item in items {
         let now = Image::take(w, &item.id)?;
         let Some(now) = now else {
-            // Made and gone again: nothing to undo.
-            if item.before.is_some() {
-                left.push(left_item(item, Why::Gone));
+            match (&item.before, &item.after) {
+                // Made and gone again: nothing to undo.
+                (None, _) => {}
+                // Deleted by the action, and nothing has made it since:
+                // only undo makes a deleted ID again.
+                (Some(before @ (Image::Heading { .. } | Image::ChecklistItem { .. })), None) => {
+                    restore.push((item, Step::Recreate(before.clone())))
+                }
+                (Some(_), _) => left.push(left_item(item, Why::Gone)),
             }
             continue;
         };
@@ -803,6 +815,15 @@ fn apply(w: &mut Writer<'_>, step: &Step, today: Date) -> Result<()> {
             Image::Heading { heading } => w.delete_heading(&heading.id).map(|_| ()),
             Image::ChecklistItem { item } => w.delete_checklist_item(&item.id),
         },
+        Step::Recreate(Image::Heading { heading }) => w.restore_heading(&DeletedHeading {
+            heading: heading.clone(),
+            // Each task under it goes back under it in its own step.
+            task_ids: Vec::new(),
+        }),
+        Step::Recreate(Image::ChecklistItem { item }) => w.create_checklist_item(item),
+        Step::Recreate(_) => Err(MattersError::Validation(
+            "only a heading or checklist item is deleted, and made again".into(),
+        )),
     }
 }
 

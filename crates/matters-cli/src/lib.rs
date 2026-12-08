@@ -9,3 +9,4 @@ pub mod mcp;
 pub mod organise;
 pub mod output;
 pub mod plan;
+pub mod trash;

@@ -215,9 +215,10 @@ fn one_refused_change_leaves_everything_as_it_was() {
 #[test]
 fn nothing_can_empty_the_trash_or_delete_anything() {
     let f = fixture();
+    // `delete` (#209) removes only headings and checklist items, as the
+    // window does; tests/trash.rs checks it never reaches anything else.
     for op in [
         "empty_trash",
-        "delete",
         "delete_heading",
         "delete_checklist_item",
         "delete_tag",

@@ -155,6 +155,8 @@ struct World {
     organiser: String,
     /// Allowed, with Read, Organise and Areas.
     keeper: String,
+    /// Allowed, with Read and Trash.
+    trasher: String,
     /// Allowed, then revoked.
     revoked: String,
     project: String,
@@ -243,6 +245,13 @@ fn world() -> World {
             Permissions::of(&[Permission::Read, Permission::Organise, Permission::Areas]),
         )
         .unwrap();
+    let (trasher_id, trasher) = clients.allow("Trasher").unwrap();
+    clients
+        .set_permissions(
+            &trasher_id,
+            Permissions::of(&[Permission::Read, Permission::Trash]),
+        )
+        .unwrap();
     let (revoked_id, revoked) = clients.allow("Old agent").unwrap();
     clients.revoke(&revoked_id).unwrap();
     drop(clients);
@@ -304,6 +313,7 @@ fn world() -> World {
         writer: writer.as_str().to_owned(),
         organiser: organiser.as_str().to_owned(),
         keeper: keeper.as_str().to_owned(),
+        trasher: trasher.as_str().to_owned(),
         revoked: revoked.as_str().to_owned(),
         project: "project-1".into(),
         area: "area-1".into(),
@@ -413,18 +423,22 @@ async fn the_tools_say_whether_they_read_add_or_change_and_describe_their_result
     // Each tool's read-only, destructive and idempotent hints. Canceling
     // and finishing close work the user meant to do, so a client asks
     // first; nothing is open-world.
-    let expected: [(&str, bool, bool, bool); 16] = [
+    let expected: [(&str, bool, bool, bool); 20] = [
         ("add_area", false, false, false),
         ("add_heading", false, false, false),
         ("add_project", false, false, false),
         ("add_task", false, false, false),
         ("cancel_tasks", false, true, true),
+        ("delete_checklist_items", false, true, true),
+        ("delete_headings", false, true, true),
         ("find", true, false, true),
         ("finish_projects", false, true, false),
         ("get", true, false, true),
         ("plan_today", false, false, false),
+        ("put_back_items", false, true, true),
         ("reorder", false, false, true),
         ("show_view", true, false, true),
+        ("trash_items", false, true, true),
         ("update_areas", false, false, false),
         ("update_checklist_items", false, false, true),
         ("update_headings", false, false, false),
@@ -1775,4 +1789,101 @@ async fn changing_areas_needs_the_areas_permission_and_a_live_token() {
     let db = Database::open(&world.db).unwrap();
     assert_eq!(state(&db), before);
     assert_eq!(areas(&db), ["area-1 Home [\"home\"]"]);
+}
+
+/// The newest action, by the Trasher client: undone in one step, it
+/// leaves everything as `before`.
+fn undo_the_trasher_s_newest(world: &World, before: &[String]) {
+    let db = Database::open(&world.db).unwrap();
+    let newest = db.outside_actions().unwrap().remove(0);
+    assert_eq!(newest.client_name, "Trasher");
+    let undone = db.undo_outside_action(newest.id, TODAY).unwrap();
+    assert_eq!(undone.left, []);
+    assert_eq!(state(&db), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trashing_putting_back_and_deleting_each_undo_in_one_step() {
+    let world = world();
+    let client = client(&world, Some(&world.trasher)).await;
+    let before = state(&Database::open(&world.db).unwrap());
+    let in_view = |items: &Value, id: &str| ids(items).iter().any(|i| i == id);
+
+    read(
+        &client,
+        "trash_items",
+        json!({ "ids": ["inbox-1", "project-1"] }),
+    )
+    .await;
+    let trash = read(&client, "show_view", json!({ "view": "trash" })).await;
+    assert!(in_view(&trash["items"], "inbox-1"));
+    let project = read(&client, "get", json!({ "id": "project-1" })).await;
+    assert_eq!(project["item"]["trashed"], true);
+    undo_the_trasher_s_newest(&world, &before);
+
+    read(&client, "put_back_items", json!({ "ids": ["trash-1"] })).await;
+    let inbox = read(&client, "show_view", json!({ "view": "inbox" })).await;
+    assert!(in_view(&inbox["items"], "trash-1"), "back where it was");
+    undo_the_trasher_s_newest(&world, &before);
+
+    read(&client, "delete_headings", json!({ "ids": ["heading-1"] })).await;
+    let task = read(&client, "get", json!({ "id": "pack-1" })).await;
+    assert_eq!(
+        task["item"]["project_id"], "project-1",
+        "it stays in the project"
+    );
+    assert!(task["item"].get("heading_id").is_none(), "{task}");
+    undo_the_trasher_s_newest(&world, &before);
+
+    read(&client, "delete_checklist_items", json!({ "ids": ["box"] })).await;
+    let task = read(&client, "get", json!({ "id": "pack-1" })).await;
+    assert!(task["item"].get("checklist").is_none(), "{task}");
+    undo_the_trasher_s_newest(&world, &before);
+
+    // An area needs Areas too; a task, project or area is never deleted.
+    let why = refusal(
+        &client,
+        "trash_items",
+        json!({ "ids": ["inbox-1", "area-1"] }),
+    )
+    .await;
+    assert!(why.contains("ids[1] (area-1): "), "{why}");
+    assert!(why.contains("Areas permission"), "{why}");
+    let why = refusal(&client, "delete_headings", json!({ "ids": ["inbox-1"] })).await;
+    assert!(
+        why.contains("ids[0] (inbox-1): a task is not deleted"),
+        "{why}"
+    );
+    client.cancel().await.unwrap();
+    assert_eq!(state(&Database::open(&world.db).unwrap()), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_trash_tools_need_the_trash_permission_and_a_live_token() {
+    let world = world();
+    let before = state(&Database::open(&world.db).unwrap());
+    let tools: [(&'static str, Value); 4] = [
+        ("trash_items", json!({ "ids": ["inbox-1"] })),
+        ("put_back_items", json!({ "ids": ["trash-1"] })),
+        ("delete_headings", json!({ "ids": ["heading-1"] })),
+        ("delete_checklist_items", json!({ "ids": ["box"] })),
+    ];
+    let (forged, _) = matters_automation::Token::generate().unwrap();
+    let cases: [(Option<&str>, &str); 6] = [
+        (Some(&world.reader), "does not have the Trash permission"),
+        (Some(&world.writer), "does not have the Trash permission"),
+        (Some(&world.organiser), "does not have the Trash permission"),
+        (Some(&world.revoked), "RevokedToken"),
+        (Some(forged.as_str()), "allow the client"),
+        (None, "MATTERS_TOKEN is not set"),
+    ];
+    for (token, expected) in cases {
+        let client = client(&world, token).await;
+        for (tool, args) in &tools {
+            let why = refusal(&client, tool, args.clone()).await;
+            assert!(why.contains(expected), "{tool} with {expected}: {why}");
+        }
+        client.cancel().await.unwrap();
+    }
+    assert_eq!(state(&Database::open(&world.db).unwrap()), before);
 }
