@@ -537,9 +537,19 @@ impl Automation {
             .map(|(i, c)| Change::parse(c).map_err(numbered(i)))
             .collect::<Result<_>>()?;
         for (i, change) in changes.iter().enumerate() {
-            self.allows(client, change.needs()).map_err(numbered(i))?;
+            let needs = change.needs();
+            if !needs.iter().any(|p| self.allows(client, *p).is_ok()) {
+                let names: Vec<&str> = needs.iter().map(|p| p.name()).collect();
+                return Err(Error::PermissionDenied(format!(
+                    "{} does not have the {} permission",
+                    client.name,
+                    names.join(" or ")
+                ))
+                .in_change(i));
+            }
         }
         let areas = self.allows(client, Permission::Areas).is_ok();
+        let organise = self.allows(client, Permission::Organise).is_ok();
         // `run` holds the database's lock for the batch: everything in it
         // reads through `w`, never `self.db`, which would deadlock (the
         // lock is not re-entrant).
@@ -572,6 +582,8 @@ impl Automation {
                     today: (self.today)(),
                     refs: BTreeMap::new(),
                     areas,
+                    organise,
+                    client: client.name.clone(),
                 };
                 // What the batch changes, for the record (#204).
                 let mut record = Recorder::new();

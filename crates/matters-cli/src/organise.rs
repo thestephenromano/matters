@@ -100,6 +100,16 @@ pub struct TaskEdit {
     pub status: Option<TaskStatus>,
 }
 
+/// Where a project is filed.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(tag = "place", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ProjectDestination {
+    /// An area.
+    Area { id: String },
+    /// No area.
+    None,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ProjectStatus {
@@ -132,6 +142,9 @@ pub struct ProjectEdit {
     /// Tags' names to take off it.
     #[serde(default)]
     pub remove_tags: Vec<String>,
+    /// File it in an area, or in none.
+    #[serde(default)]
+    pub move_to: Option<ProjectDestination>,
     #[serde(default)]
     pub status: Option<ProjectStatus>,
 }
@@ -245,7 +258,7 @@ pub struct UpdateChecklistItems {
 pub struct Reorder {
     /// Items of one kind, in the order they are to follow one another:
     /// tasks of one list, headings of one project, projects of one area
-    /// (or of none), or checklist items of one task.
+    /// (or of none), the sidebar's areas, or checklist items of one task.
     pub ids: Vec<String>,
     /// For tasks: the list they are ordered in, `inbox`, `today`,
     /// `project:<id>` or `area:<id>`. This Evening is ordered within
@@ -334,7 +347,7 @@ impl Batch {
     }
 }
 
-fn tags(batch: &mut Batch, label: &str, id: &str, add: &[String], remove: &[String]) {
+pub(crate) fn tags(batch: &mut Batch, label: &str, id: &str, add: &[String], remove: &[String]) {
     let id = id.to_owned();
     for (op, names) in [("tag", add), ("untag", remove)] {
         for name in names {
@@ -455,8 +468,8 @@ pub fn cancel_changes(ids: &[String]) -> Result<Batch, String> {
     Ok(batch)
 }
 
-/// `update_projects`' changes: for each project, reopening first, then its
-/// fields and tags.
+/// `update_projects`' changes: for each project, reopening first, then
+/// filing it, then its fields and tags.
 pub fn project_changes(projects: &[ProjectEdit]) -> Result<Batch, String> {
     if projects.is_empty() {
         nothing("project")?;
@@ -468,6 +481,13 @@ pub fn project_changes(projects: &[ProjectEdit]) -> Result<Batch, String> {
         let start = batch.changes.len();
         if p.status == Some(ProjectStatus::Open) {
             batch.push(&label, change("reopen", &[("id", id)]));
+        }
+        if let Some(to) = &p.move_to {
+            let to = match to {
+                ProjectDestination::Area { id } => format!("area:{id}"),
+                ProjectDestination::None => "none".to_owned(),
+            };
+            batch.push(&label, change("move", &[("id", id), ("to", Some(&to))]));
         }
         let update = change(
             "update",
@@ -709,6 +729,28 @@ mod tests {
         .is_err());
         assert!(cancel_changes(&[]).is_err());
         assert!(finish_changes(&[]).is_err());
+    }
+
+    #[test]
+    fn a_project_is_reopened_then_filed_then_changed() {
+        let batch = project_changes(&[
+            ProjectEdit {
+                id: "p".into(),
+                status: Some(ProjectStatus::Open),
+                move_to: Some(ProjectDestination::Area { id: "a".into() }),
+                title: Some("Garden".into()),
+                ..ProjectEdit::default()
+            },
+            ProjectEdit {
+                id: "q".into(),
+                move_to: Some(ProjectDestination::None),
+                ..ProjectEdit::default()
+            },
+        ])
+        .unwrap();
+        assert_eq!(ops(&batch), ["reopen", "move", "update", "move"]);
+        assert_eq!(text(&batch.changes[1], "to").as_deref(), Some("area:a"));
+        assert_eq!(text(&batch.changes[3], "to").as_deref(), Some("none"));
     }
 
     #[test]

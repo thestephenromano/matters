@@ -153,6 +153,8 @@ struct World {
     writer: String,
     /// Allowed, with Read and Organise.
     organiser: String,
+    /// Allowed, with Read, Organise and Areas.
+    keeper: String,
     /// Allowed, then revoked.
     revoked: String,
     project: String,
@@ -234,6 +236,13 @@ fn world() -> World {
             Permissions::of(&[Permission::Read, Permission::Organise]),
         )
         .unwrap();
+    let (keeper_id, keeper) = clients.allow("Keeper").unwrap();
+    clients
+        .set_permissions(
+            &keeper_id,
+            Permissions::of(&[Permission::Read, Permission::Organise, Permission::Areas]),
+        )
+        .unwrap();
     let (revoked_id, revoked) = clients.allow("Old agent").unwrap();
     clients.revoke(&revoked_id).unwrap();
     drop(clients);
@@ -294,6 +303,7 @@ fn world() -> World {
         reader: reader.as_str().to_owned(),
         writer: writer.as_str().to_owned(),
         organiser: organiser.as_str().to_owned(),
+        keeper: keeper.as_str().to_owned(),
         revoked: revoked.as_str().to_owned(),
         project: "project-1".into(),
         area: "area-1".into(),
@@ -403,7 +413,8 @@ async fn the_tools_say_whether_they_read_add_or_change_and_describe_their_result
     // Each tool's read-only, destructive and idempotent hints. Canceling
     // and finishing close work the user meant to do, so a client asks
     // first; nothing is open-world.
-    let expected: [(&str, bool, bool, bool); 14] = [
+    let expected: [(&str, bool, bool, bool); 16] = [
+        ("add_area", false, false, false),
         ("add_heading", false, false, false),
         ("add_project", false, false, false),
         ("add_task", false, false, false),
@@ -414,6 +425,7 @@ async fn the_tools_say_whether_they_read_add_or_change_and_describe_their_result
         ("plan_today", false, false, false),
         ("reorder", false, false, true),
         ("show_view", true, false, true),
+        ("update_areas", false, false, false),
         ("update_checklist_items", false, false, true),
         ("update_headings", false, false, false),
         ("update_projects", false, false, false),
@@ -1444,8 +1456,8 @@ async fn organising_needs_the_organise_permission_and_a_live_token() {
     ];
     let (forged, _) = matters_automation::Token::generate().unwrap();
     let cases: [(Option<&str>, &str); 5] = [
-        (Some(&world.reader), "does not have the Organise permission"),
-        (Some(&world.writer), "does not have the Organise permission"),
+        (Some(&world.reader), "does not have the Organise"),
+        (Some(&world.writer), "does not have the Organise"),
         (Some(&world.revoked), "RevokedToken"),
         (Some(forged.as_str()), "allow the client"),
         (None, "MATTERS_TOKEN is not set"),
@@ -1617,4 +1629,150 @@ async fn planning_needs_read_and_organise_and_a_live_token() {
         client.cancel().await.unwrap();
     }
     assert_eq!(state(&Database::open(&world.db).unwrap()), before);
+}
+
+/// The live areas in sidebar order, each with its own tags.
+fn areas(db: &Database) -> Vec<String> {
+    db.list_areas()
+        .unwrap()
+        .into_iter()
+        .map(|a| {
+            let tags: Vec<String> = db
+                .tags_of(Tagged::Area(&a.id))
+                .unwrap()
+                .into_iter()
+                .map(|t| t.name)
+                .collect();
+            format!("{} {} {tags:?}", a.id, a.title)
+        })
+        .collect()
+}
+
+/// The newest action, by the Keeper client: undone in one step, it
+/// leaves everything as `before` (tasks, projects and the areas).
+fn undo_the_newest(world: &World, before: &(Vec<String>, Vec<String>)) {
+    let db = Database::open(&world.db).unwrap();
+    let newest = db.outside_actions().unwrap().remove(0);
+    assert_eq!(newest.client_name, "Keeper");
+    let undone = db.undo_outside_action(newest.id, TODAY).unwrap();
+    assert_eq!(undone.left, []);
+    assert_eq!((state(&db), areas(&db)), *before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn areas_are_added_changed_ordered_and_filed_into_each_call_one_step() {
+    let world = world();
+    {
+        let db = Database::open(&world.db).unwrap();
+        db.create_area(&Area::new("area-2", "Work", 2.0)).unwrap();
+    }
+    let snapshot = || {
+        let db = Database::open(&world.db).unwrap();
+        (state(&db), areas(&db))
+    };
+    let client = client(&world, Some(&world.keeper)).await;
+    let before = snapshot();
+
+    let added = read(
+        &client,
+        "add_area",
+        json!({ "areas": [{ "title": "Errands", "tags": ["errand", "Weekly"] }] }),
+    )
+    .await;
+    let errands = added["ids"][0].as_str().unwrap().to_owned();
+    let got = read(&client, "get", json!({ "id": errands })).await;
+    assert_eq!(got["item"]["user_content"]["title"], "Errands");
+    assert_eq!(
+        got["item"]["user_content"]["tags"],
+        json!(["errand", "Weekly"]),
+        "an existing tag and a new one"
+    );
+    assert_eq!(
+        areas(&Database::open(&world.db).unwrap()).last().unwrap(),
+        &format!("{errands} Errands [\"errand\", \"Weekly\"]"),
+        "last in the sidebar"
+    );
+    // Undone, the area goes to the Trash; the tag it made stays, on no
+    // live area.
+    undo_the_newest(&world, &before);
+
+    read(
+        &client,
+        "update_areas",
+        json!({ "areas": [{ "id": "area-1", "title": "House",
+            "add_tags": ["errand"], "remove_tags": ["home"] }] }),
+    )
+    .await;
+    assert_eq!(
+        areas(&Database::open(&world.db).unwrap())[0],
+        "area-1 House [\"errand\"]"
+    );
+    undo_the_newest(&world, &before);
+
+    read(&client, "reorder", json!({ "ids": ["area-2", "area-1"] })).await;
+    let order: Vec<String> = Database::open(&world.db)
+        .unwrap()
+        .list_areas()
+        .unwrap()
+        .into_iter()
+        .map(|a| a.id)
+        .collect();
+    assert_eq!(order, ["area-2", "area-1"]);
+    undo_the_newest(&world, &before);
+
+    read(
+        &client,
+        "update_projects",
+        json!({ "projects": [{ "id": "project-1", "move_to": { "place": "area", "id": "area-2" } }] }),
+    )
+    .await;
+    let got = read(&client, "get", json!({ "id": "project-1" })).await;
+    assert_eq!(got["item"]["area_id"], "area-2");
+    undo_the_newest(&world, &before);
+    read(
+        &client,
+        "update_projects",
+        json!({ "projects": [{ "id": "project-1", "move_to": { "place": "none" } }] }),
+    )
+    .await;
+    let got = read(&client, "get", json!({ "id": "project-1" })).await;
+    assert!(got["item"].get("area_id").is_none(), "{got}");
+    undo_the_newest(&world, &before);
+    client.cancel().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changing_areas_needs_the_areas_permission_and_a_live_token() {
+    let world = world();
+    let before = state(&Database::open(&world.db).unwrap());
+    let tools: [(&'static str, Value); 3] = [
+        ("add_area", json!({ "areas": [{ "title": "No" }] })),
+        (
+            "update_areas",
+            json!({ "areas": [{ "id": "area-1", "title": "No" }] }),
+        ),
+        ("reorder", json!({ "ids": ["area-1"] })),
+    ];
+    let (forged, _) = matters_automation::Token::generate().unwrap();
+    let cases: [(Option<&str>, &str); 6] = [
+        // Ordering needs Organise for most items, Areas for an area: a
+        // client with neither is told both.
+        (Some(&world.reader), "Areas permission"),
+        (Some(&world.writer), "Areas permission"),
+        (Some(&world.organiser), "does not have the Areas permission"),
+        (Some(&world.revoked), "RevokedToken"),
+        (Some(forged.as_str()), "allow the client"),
+        (None, "MATTERS_TOKEN is not set"),
+    ];
+    for (token, expected) in cases {
+        let client = client(&world, token).await;
+        for (tool, args) in &tools {
+            let why = refusal(&client, tool, args.clone()).await;
+            assert!(why.contains(expected), "{tool} with {expected}: {why}");
+        }
+        client.cancel().await.unwrap();
+    }
+    let db = Database::open(&world.db).unwrap();
+    assert_eq!(state(&db), before);
+    assert_eq!(areas(&db), ["area-1 Home [\"home\"]"]);
 }
