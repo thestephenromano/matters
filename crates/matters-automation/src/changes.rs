@@ -135,6 +135,10 @@ pub(crate) enum Op {
         id: Target,
         restore: bool,
     },
+    /// Delete a heading or a checklist item, which have no Trash (#209).
+    Delete {
+        id: Target,
+    },
 }
 
 /// One parsed change: its operation, and the `ref` it names what it
@@ -341,6 +345,9 @@ impl Change {
                 id: f.required_target("id")?,
                 restore: op_name == "restore",
             },
+            "delete" => Op::Delete {
+                id: f.required_target("id")?,
+            },
             other => return Err(invalid(format!("{other:?} is not an operation"))),
         };
         let creates = matches!(
@@ -371,7 +378,7 @@ impl Change {
                 &[Permission::Create]
             }
             Op::CreateArea { .. } | Op::RenameArea { .. } => &[Permission::Areas],
-            Op::Trash { .. } => &[Permission::Trash],
+            Op::Trash { .. } | Op::Delete { .. } => &[Permission::Trash],
             Op::Place { .. } | Op::Tag { .. } => &[Permission::Organise, Permission::Areas],
             // A checklist item is part of the task it is added to: adding
             // one changes that task (#207).
@@ -741,6 +748,12 @@ impl Run {
             }
             // A heading moves with the tasks under it.
             Op::Move { id, .. } => {
+                let id = self.id(id)?;
+                record.touch(w, &id)?;
+                return Ok(record.touch_heading_tasks(w, &id)?);
+            }
+            // Deleting a heading takes it off the tasks under it.
+            Op::Delete { id } => {
                 let id = self.id(id)?;
                 record.touch(w, &id)?;
                 return Ok(record.touch_heading_tasks(w, &id)?);
@@ -1116,6 +1129,24 @@ impl Run {
                     (Kind::Area, false) => w.trash_area(&id)?,
                     (Kind::Area, true) => w.restore_area(&id)?,
                     (kind, _) => return Err(self.not(kind, "trash", &id)),
+                }
+                None
+            }
+            // As the window deletes them: a heading's tasks stay in its
+            // project, above the headings. A task, project or area is
+            // never deleted, only moved to the Trash, and nothing here
+            // empties the Trash.
+            Op::Delete { id } => {
+                let id = self.id(id)?;
+                match self.kind(w, &id)? {
+                    Kind::Heading => w.delete_heading(&id).map(|_| ())?,
+                    Kind::ChecklistItem => w.delete_checklist_item(&id)?,
+                    kind => {
+                        return Err(invalid(format!(
+                            "a {} is not deleted: it goes to the Trash with \"trash\"; \"delete\" is for headings and checklist items",
+                            kind.name()
+                        )))
+                    }
                 }
                 None
             }
