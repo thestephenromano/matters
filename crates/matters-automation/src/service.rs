@@ -395,17 +395,57 @@ impl Automation {
         options: HashMap<String, OwnedVariant>,
     ) -> Result<Vec<HashMap<String, OwnedVariant>>> {
         let client = self.client(token)?;
-        let ids = self.apply_as(&client, changes, options)?;
-        Ok(ids
-            .into_iter()
-            .map(|id| {
-                id.map(|id| {
-                    HashMap::from([("id".to_owned(), OwnedVariant::from(zbus::Str::from(id)))])
-                })
-                .unwrap_or_default()
-            })
-            .collect())
+        let options = Options::parse(options)?;
+        if options.preview {
+            return Err(Error::InvalidArgument(
+                "option \"preview\" is ApplyAndView's: a preview is the view it returns".into(),
+            ));
+        }
+        Ok(results(self.apply_as(&client, changes, options, None)?.ids))
     }
+
+    /// [`Self::apply`], returning view `view` as the batch leaves it, read
+    /// in the batch's own transaction (#210). With option `preview`, the
+    /// batch is checked and run as `Apply` runs it, and the view it would
+    /// give is returned, but nothing is kept: no change, no record, no
+    /// reload of the window. Needs Read, and each change's permission.
+    fn apply_and_view(
+        &self,
+        token: &str,
+        changes: Vec<HashMap<String, OwnedVariant>>,
+        options: HashMap<String, OwnedVariant>,
+        view: &str,
+    ) -> Result<(Vec<Results>, String, Vec<Item>)> {
+        let client = self.authorise(token, Permission::Read)?;
+        parse_view(view)?;
+        let options = Options::parse(options)?;
+        let ran = self.apply_as(&client, changes, options, Some(view))?;
+        let (revision, items) = ran.view.ok_or_else(|| {
+            Error::Failed("the batch ran without reading the view it was asked for".into())
+        })?;
+        Ok((results(ran.ids), revision, items))
+    }
+}
+
+/// One change's answer: the `id` of anything it created.
+type Results = HashMap<String, OwnedVariant>;
+
+/// `Apply`'s answer: one dictionary per change, with the `id` of anything
+/// it created.
+fn results(ids: Vec<Option<String>>) -> Vec<Results> {
+    ids.into_iter()
+        .map(|id| {
+            id.map(|id| HashMap::from([("id".to_owned(), OwnedVariant::from(zbus::Str::from(id)))]))
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+/// What a batch gave: the IDs it made, one per change, and the view it was
+/// asked to show, with its revision, as the batch left it.
+struct Ran {
+    ids: Vec<Option<String>>,
+    view: Option<(String, Vec<Item>)>,
 }
 
 /// `Apply`'s options, checked.
@@ -414,6 +454,8 @@ struct Options {
     /// The view and the revision it had when the changes were built.
     revision: Option<(String, String)>,
     request: Option<String>,
+    /// Run the batch and show its view, then keep nothing (#210).
+    preview: bool,
 }
 
 impl Options {
@@ -430,6 +472,12 @@ impl Options {
         let view = string("view")?;
         let revision = string("revision")?;
         let request = string("request")?;
+        let preview = match map.remove("preview") {
+            None => false,
+            Some(v) => bool::try_from(v).map_err(|_| {
+                Error::InvalidArgument("option \"preview\" must be a boolean (b)".into())
+            })?,
+        };
         if let Some(key) = map.keys().min() {
             return Err(Error::InvalidArgument(format!("unknown option {key:?}")));
         }
@@ -448,20 +496,30 @@ impl Options {
                     "a request ID is 1 to {MAX_REQUEST_ID} bytes"
                 )));
             }
+            if preview {
+                return Err(Error::InvalidArgument(
+                    "a preview changes nothing, so it takes no \"request\"".into(),
+                ));
+            }
         }
-        Ok(Options { revision, request })
+        Ok(Options {
+            revision,
+            request,
+            preview,
+        })
     }
 }
 
 impl Automation {
-    /// [`Automation::apply`] for `client`, already known.
+    /// [`Automation::apply`] for `client`, already known, showing view
+    /// `show` as the batch leaves it.
     fn apply_as(
         &self,
         client: &Client,
         changes: Vec<HashMap<String, OwnedVariant>>,
-        options: HashMap<String, OwnedVariant>,
-    ) -> Result<Vec<Option<String>>> {
-        let options = Options::parse(options)?;
+        options: Options,
+        show: Option<&str>,
+    ) -> Result<Ran> {
         if options.revision.is_some() {
             // Checking a revision reads the view.
             self.allows(client, Permission::Read)?;
@@ -490,6 +548,12 @@ impl Automation {
         // The recorded action, when the batch ran (not a retry).
         let mut recorded: Option<i64> = None;
         let action = &mut recorded;
+        // The view asked for, as the batch left it.
+        let mut shown: Option<(String, Vec<Item>)> = None;
+        let seen = &mut shown;
+        // A preview's IDs, once it has run all its changes.
+        let mut previewed: Option<Vec<Option<String>>> = None;
+        let rehearsed = &mut previewed;
         let mut run =
             |w: &mut matters_core::Writer<'_>| -> matters_core::Result<Vec<Option<String>>> {
                 let mut keep = |e: Error| {
@@ -522,6 +586,16 @@ impl Automation {
                     }
                     created.push(made.id);
                 }
+                if let Some(view) = show {
+                    let items = self.view(&w.query(), view).map_err(&mut keep)?;
+                    *seen = Some((crate::service::revision(&items), items));
+                }
+                if options.preview {
+                    // Refusing the batch rolls it back, the sync engine
+                    // too (`Database::batch`): nothing of it is kept.
+                    *rehearsed = Some(created);
+                    return Err(MattersError::Validation("a preview keeps nothing".into()));
+                }
                 *action = record.store(w, &client.id, &client.name)?;
                 Ok(created)
             };
@@ -537,12 +611,25 @@ impl Automation {
                     .map(|bytes| decode(&bytes))
             }
         };
+        if let Some(ids) = previewed {
+            // Every change ran: the batch's refusal is the preview's own.
+            return Ok(Ran { ids, view: shown });
+        }
         match done {
             Ok(ids) => {
                 if let Some(changed) = &self.changed {
                     changed(recorded);
                 }
-                Ok(ids)
+                let view = match (show, shown) {
+                    // A retried request: the batch did not run again, so
+                    // the view is read as it is now.
+                    (Some(view), None) => {
+                        let items = self.view(&QueryEngine::new(&self.db), view)?;
+                        Some((revision(&items), items))
+                    }
+                    (_, shown) => shown,
+                };
+                Ok(Ran { ids, view })
             }
             Err(e) => Err(refused.take().unwrap_or_else(|| e.into())),
         }

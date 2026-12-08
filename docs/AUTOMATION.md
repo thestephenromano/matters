@@ -213,6 +213,20 @@ Makes `changes` in order, as one batch: all of them or none. Every change is par
 
 **The Links client** (`matters://` links, #69) never trashes or restores anything and never changes areas, whatever it was allowed.
 
+### `ApplyAndView(token s, changes aa{sv}, options a{sv}, view s) → (results aa{sv}, revision s, items aa{sv})`
+
+**Needs:** Read, and each change's own permission.
+
+Makes `changes` as `Apply` does, and returns `Apply`'s answer with `view` as the batch leaves it, as `GetView` gives it. The view is read inside the batch's transaction, so nothing can come between the batch and the view (#210). `view` takes what `GetView` takes. A retried `request` doesn't run the batch again, so it returns the view as it is now.
+
+It takes `Apply`'s options, and one more:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `preview` | b | Check and run the batch exactly as it would be made, return the view it would give, then keep nothing. Nothing changes, nothing is recorded, the window isn't reloaded and, with sync on, there is no record to send. The IDs returned are those of items made only in the preview. Made on the same revision, the same changes give exactly the view previewed. A preview takes no `request`. |
+
+A preview is refused for the same reasons the batch would be, with the same errors: a stale revision, a change Matters can't make, a missing permission. The one exception is `BatchTooLarge`, which is measured on the sync record a batch makes as it is committed, so only a batch actually made can meet it. `Apply` refuses `preview`: the view is what a preview is for.
+
 ## The record and undo
 
 Each batch `Apply` makes is recorded on this device, in the same transaction, so a batch that is applied is always recorded and a refused one never is (#204, `matters_core::history`). The record holds the client's ID and name, the time, and every item the batch changed, with an image of each before and after. A retried `request` adds nothing, and nor does a batch that left every item as it was. The record is never synced. It keeps the actions of the last 14 days, up to the newest 100; whichever limit is reached first applies.
@@ -280,6 +294,14 @@ There is no method to undo over the interface: undoing an agent's action is the 
 - an unknown or trashed place;
 - dates that read differently by locale;
 - with sync on, a batch is one journal row and the engine agrees with the rows.
+
+`crates/matters-automation/tests/preview.rs` covers `ApplyAndView`:
+- a preview gives the view the batch gives once made on the same revision, and changes, records and reloads nothing; the batch made is one action, undone in one step, order included;
+- with sync on, a preview leaves no journal row and the engine agrees with the rows, before and after the batch is made;
+- a stale revision, or one refused change, refuses the batch, previewed or not, and changes nothing;
+- it needs Read and each change's permission;
+- `preview` is refused by `Apply`, with a `request` and when it isn't a boolean, and an unknown view is refused;
+- a retried request gives the view as it is and records nothing more.
 
 `crates/matters-automation/tests/history.rs` checks the record against the tables themselves, and that undoing a batch puts each kind of change back as one step. That includes everything a batch made (a project, its headings, and tasks with their checklists, tags, reminders and repeats), the reminders, repeats, headings and checklist items it changed, a heading it moved, and a batch that only reorders. `crates/matters-core/tests/history_tests.rs` checks the same in the core: a repeat rule set, changed, paused or ended goes back, a completed repeating task's rule stays with its next occurrence, a rule taken from a series goes back to it, and a moved heading goes back with its tasks unless it now holds others.
 

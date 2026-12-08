@@ -29,6 +29,13 @@ pub trait Automation1 {
         changes: Vec<HashMap<String, Variant<'_>>>,
         options: HashMap<String, Variant<'_>>,
     ) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
+    fn apply_and_view(
+        &self,
+        token: &str,
+        changes: Vec<HashMap<String, Variant<'_>>>,
+        options: HashMap<String, Variant<'_>>,
+        view: &str,
+    ) -> zbus::Result<(Vec<HashMap<String, OwnedVariant>>, String, Vec<Item>)>;
 }
 
 /// The IDs `Apply` gave, one per change; an error if a change that should
