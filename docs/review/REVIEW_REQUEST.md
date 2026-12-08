@@ -1,6 +1,6 @@
 # Request for an independent review: Matters encrypted sync
 
-Status: a draft for the maintainer to adapt and send ([#45](https://github.com/thestephenromano/matters/issues/45)). Nothing here has been sent, and no reviewer is engaged. Fill in the bracketed parts before sending.
+Status: a review of `main` is under way ([#45](https://github.com/thestephenromano/matters/issues/45)), and this is the request it works from. The revision it covers is recorded on #45.
 
 ---
 
@@ -20,7 +20,7 @@ I maintain [Matters](https://github.com/thestephenromano/matters), a personal ta
 
 ## What I ask you to review
 
-The exact source revision is [revision, to be tagged at the start, e.g. `sync-review-1`]. The scope is:
+The exact source revision is the `main` commit the review checks out, tagged `review/45` and recorded on #45. The scope is:
 
 | Part | Where | Size |
 | --- | --- | --- |
