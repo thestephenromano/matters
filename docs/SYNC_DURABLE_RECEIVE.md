@@ -110,13 +110,13 @@ A frozen record waits tagged with the manifest it was last tried under, so a mem
 The receiver then walks the chain back from `c`, by hash, through the records it keeps waiting:
 - If the walk reaches this device's head of the chain (or the chain's start, when it holds none of it), the records met are the closed prefix after what it applied. Each applies in its chain's order. Every other record of the writer waits as `after-close`, and nothing past `c` applies.
 - If the walk reaches another record this device holds, the closed prefix does not lead on from what it applied: it applied another branch first. Nothing more of the writer applies, and its records wait as `after-close`. What was applied stays.
+- If the walk reaches a record not kept here yet, the records it met wait for their predecessors, and the others stay frozen. When the missing record arrives, the walk goes on through it, and each frozen record it meets is tried again.
+
+Within a page, the walk is made once for each writer and goes on from where it stopped. The fork evidence in `sync_frozen` is kept.
 
 **An excluded branch stays visible (#282).** `Database::diverged_members` reports devices whose signed closing prefixes provably exclude received edits already applied here, including removed devices. It compares each received chain's head with its closing prefix, following authenticated pending links when needed. A missing link proves nothing; a closed-empty chain with applied records, a close before an applied head, or a prefix ending on another applied branch establishes divergence. The answer is derived from durable records and authority, so reopening needs no new delivery to find it. It checks received chains, not this device's own sealed records; an empty answer is not a proof of global convergence.
 
 The app shows divergence instead of a healthy transport status, even after the forked device leaves the roster. It keeps the tasks and reports that automatic repair is unavailable. This detects the discrepancy; it does not reconcile it. A future repair should rebuild from the admitted history rather than only apply compensating edits: compensation leaves excluded operations and their causal dependencies in the engine. Such a rebuild still needs a policy for checkpoints and for preserving local edits that depend on excluded operations. That recovery work remains part of #282.
-- If the walk reaches a record not kept here yet, the records it met wait for their predecessors, and the others stay frozen. When the missing record arrives, the walk goes on through it, and each frozen record it meets is tried again.
-
-Within a page, the walk is made once for each writer and goes on from where it stopped. The fork evidence in `sync_frozen` is kept.
 
 ## Replacement writers
 

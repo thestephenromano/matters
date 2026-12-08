@@ -450,6 +450,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>This device kept changes from a conflicting copy. Its tasks may differ from your other devices. Automatic repair is not available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>The relay doesn&apos;t work with this version of Matters.</source>
         <translation type="unfinished"></translation>
     </message>
