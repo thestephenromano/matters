@@ -273,6 +273,8 @@ There is no method to undo over the interface: undoing an agent's action is the 
 - an idle instance quits only after the idle period, and never while sync is on;
 - the interface gets the events the window shows today, of the calendars shown, or why there are none.
 
+`crates/matters-cli/tests/one_writer.rs` checks that the app is the only writer to the database: `matters` (the command line and the MCP server) is built without matters-core, `rusqlite` or SQLite, so it reaches Matters only over D-Bus, and the interface's own crate never opens a database, being handed the app's. With the `service` test above, in which a second start hands over to the running instance, this is how the interface keeps one writer.
+
 `matters-ui`'s `calendar` tests check that a wait for the first read ends with the read, or at its deadline.
 
 `crates/matters-automation/tests/reads.rs` serves the interface to a client over a socket pair, so no bus daemon is needed. The tests cover:
