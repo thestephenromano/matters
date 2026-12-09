@@ -125,7 +125,7 @@ Independent protocol review must cover the composition, authority/recovery state
 | --- | --- |
 | Adoption decision | Maintainer approval of this bounded experiment, draft-wire-format exposure and local secret-storage boundary; #33 stays open pending complete decisions. |
 | Build/provenance | Resolved lockfile, exact features/licenses, x86_64/aarch64 builds, portable and optimized paths, security-update owner; #36. |
-| Primitive/envelope correctness | NIST vectors and published HPKE vectors, plus independent cross-implementation fixtures for the **exact** MLKEM1024-P384/HKDF-SHA384/AES-256-GCM combination (#300). Available vectors for other combinations are insufficient; #36. |
+| Primitive/envelope correctness | NIST vectors and published HPKE vectors, plus independent cross-implementation fixtures for the **exact** MLKEM1024-P384/HKDF-SHA384/AES-256-GCM combination (#300; checked against Go's `crypto/hpke` in both directions by `crates/matters-sync/tests/vectors/hpke`). Available vectors for other combinations are insufficient; #36. |
 | Wire schema | Exact CBOR bytes, IDs/enums/limits, malformed/noncanonical rejection, length bounds before allocation; #34/#36. |
 | Auth/context attacks | Change each header/envelope field, switch tenant/collection/device/epoch, replace keys, forge author, downgrade suite, replay enrollments, inject invalid public keys; reject before state mutation; #36/#37. |
 | Nonce/restore | Crash before/after sealing/SQLite commit/send/ACK; retry; cloned DBs with concurrent writers; forced random-ID collision; entropy failure. A conflicting ID must never permit altered ciphertext overwrite; #36/#39. |

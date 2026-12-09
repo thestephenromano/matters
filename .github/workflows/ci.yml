@@ -266,12 +266,29 @@ jobs:
       - run: python -I crates/matters-sync/tests/vectors/record-contract/generate.py --check
       - run: python -I crates/matters-sync/tests/vectors/key-distribution/generate.py --check
 
+  # Interoperability of the envelope suite with an independent HPKE (#300):
+  # Go's standard crypto/hpke re-derives the recipients' keys and opens
+  # both the ciphertexts it sealed and those matters-sync sealed, and
+  # refuses each tampered one. matters-sync's own tests open Go's.
+  hpke-interop:
+    name: independent HPKE interop (Go)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: go run oracle.go check
+        working-directory: crates/matters-sync/tests/vectors/hpke
+
   # The required check: passes only when every job above passed (every
   # leg of a matrix, so both Flatpak architectures).
   result:
     name: clippy and tests
     if: always()
-    needs: [lint, tests, ui, style, coverage, mutants, flatpak, fuzz, relay, image, oracles]
+    needs: [lint, tests, ui, style, coverage, mutants, flatpak, fuzz, relay, image, oracles, hpke-interop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
