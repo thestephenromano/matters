@@ -271,6 +271,17 @@ CREATE TABLE sync_records (
     acked INTEGER NOT NULL DEFAULT 0 CHECK (acked IN (0, 1))
 );
 
+-- How many records this device has sealed under each epoch's content key,
+-- data and snapshot parts alike, counted in the seal's own transaction
+-- (#301): sealing stops at the device's allocation, and an admin rotates
+-- the epoch before it.
+CREATE TABLE sync_seal_counts (
+    collection BLOB NOT NULL CHECK (length(collection) = 16),
+    epoch INTEGER NOT NULL CHECK (epoch >= 0),
+    sealed INTEGER NOT NULL CHECK (sealed >= 0),
+    PRIMARY KEY (collection, epoch)
+);
+
 -- Sync: this device's membership of a collection (#37) ---------------------
 --
 -- The device's private keys live in the platform keyring under `key_name`;
@@ -537,7 +548,7 @@ mod tests {
     /// this, and every database made before is refused: before the first
     /// release that is how the schema changes (update this value), after it
     /// the baseline stays as it is and the change is a migration.
-    const FINGERPRINT: &str = "295eed99d00fbee3ff50c4a2dcc5901b9cbcd110f8a681dc620f16cb60e11cdf";
+    const FINGERPRINT: &str = "83fe07bfb61e621c674f960f24b1b87c8a6a535e5c39c953fde6fd3580f1d3a6";
 
     #[test]
     fn the_baseline_fingerprint_is_the_one_databases_hold() {

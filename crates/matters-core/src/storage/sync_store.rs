@@ -246,6 +246,10 @@ impl LocalStore for Database {
     fn make_checkpoint(&self, at: Cursor, every: u64) -> StoreResult<bool> {
         Ok(self.checkpoint_due(every)? && self.create_checkpoint(Some(at))?.is_some())
     }
+
+    fn rotate_if_due(&self) -> StoreResult<bool> {
+        Ok(Database::rotate_if_due(self)?)
+    }
 }
 
 /// A database joining a collection, with the key store its keys are in,

@@ -146,6 +146,14 @@ pub trait LocalStore: Send + Sync {
     fn make_checkpoint(&self, _at: Cursor, _every: u64) -> StoreResult<bool> {
         Ok(false)
     }
+
+    /// Called at the end of each round. As the collection's admin, rotate
+    /// the epoch if this device's seals under the current key call for it
+    /// (#301). True if it rotated, whose transition and envelopes are then
+    /// outgoing controls.
+    fn rotate_if_due(&self) -> StoreResult<bool> {
+        Ok(false)
+    }
 }
 
 /// What a sync client needs from a device that is joining a collection

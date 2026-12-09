@@ -852,7 +852,7 @@ impl Database {
             // seal claims it (#45).
             let claim = super::membership::claim(&tx, sealing, Some(joined), doc.peer())?;
             for (index, part) in checkpoint.parts()?.iter().enumerate() {
-                let (record_id, bytes) = seal_snapshot(sealing, &claim, &batch, part)?;
+                let (record_id, bytes) = seal_snapshot(&tx, sealing, &claim, &batch, part)?;
                 tx.execute(
                     "INSERT INTO sync_checkpoint_out (record_id, checkpoint, part, bytes)
                      VALUES (?1, ?2, ?3, ?4)",

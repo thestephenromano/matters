@@ -180,6 +180,9 @@ pub struct Report {
     pub started_from_checkpoint: bool,
     /// This round made a checkpoint and pushed its parts.
     pub made_checkpoint: bool,
+    /// This round rotated the epoch, as the admin, and pushed the new
+    /// epoch's transition and envelopes (#301).
+    pub rotated_epoch: bool,
 }
 
 /// A relay error body: `{"code", "retry", ? "retry-after-ms", ...}`.
@@ -743,6 +746,11 @@ impl<S: LocalStore + 'static> Client<S> {
         self.push_records(&r, &mut report).await?;
         self.pull_authority(&r, &mut report).await?;
         self.pull_records(&r, &mut report).await?;
+        // After pulling, so the transition follows the newest authority.
+        if self.on_store(|s| s.rotate_if_due()).await? {
+            report.rotated_epoch = true;
+            self.push_controls(&r, &mut report).await?;
+        }
         Ok(report)
     }
 
