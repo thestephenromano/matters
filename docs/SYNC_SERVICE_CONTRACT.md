@@ -22,7 +22,7 @@ The relay may read the routing fields of a record (application, tenant, collecti
 
 ## Versioning and compatibility
 
-Every path starts with `/v0/`. Bodies are RFC 8949 core deterministic CBOR (`Content-Type: application/cbor`) except record and authority bytes, which travel exactly as signed (`application/vnd.matters.sync-record`, `application/vnd.matters.sync-authority`). A relay answers an unknown version prefix with `404` and error code `unsupported-version`; a client never retries with another version or suite. Records with a suite other than `matters-sync-pq-v0` are refused (`unsupported-suite`, permanent).
+Every path starts with `/v0/`. Bodies are RFC 8949 core deterministic CBOR (`Content-Type: application/cbor`) except record and authority bytes, which travel exactly as signed (`application/vnd.matters.sync-record`, `application/vnd.matters.sync-authority`). A relay answers an unknown version prefix with `404` and error code `unsupported-version`; a client never retries with another version or suite. Records with a suite other than `matters-sync-cnsa2-v0` are refused (`unsupported-suite`, permanent).
 
 | Client | Relay v0 | Future relay v1 |
 | --- | --- | --- |
@@ -35,14 +35,14 @@ A protocol or suite change is a new version, never a negotiated downgrade. Expor
 
 **Route provisioning** is an operator action outside this API (for example, the self-hosting admin CLI in #44). It stores the route, the independently obtained root signing key and the signed genesis. The relay verifies the genesis against that root key before accepting the route.
 
-**Device sessions.** A device proves possession of its enrolled ML-DSA-65 signing key:
+**Device sessions.** A device proves possession of its enrolled ML-DSA-87 signing key:
 
 ```text
 POST /v0/session/challenge   {"route": route, "device": device48}
 → 200 {"challenge": bytes32, "expires": unix-ms}
 
 POST /v0/session             {"route": route, "device": device48, "challenge": bytes32,
-                              "signature": bytes3309}
+                              "signature": bytes4627}
 → 200 {"token": bytes32, "expires": unix-ms, "generation": bytes16}
 ```
 
@@ -136,7 +136,7 @@ Clients verify every object they read. The relay also checks each one before sto
 
 Transitions and recoveries need no session because their signatures already say who may publish them, and because a device may need to publish one before it can sign in: a relay restored from a backup taken before a device was admitted does not know that device, which re-publishes the transition that admitted it (see *Restore*). Such a `PUT` is bounded like any request without a session: its body size, and the relay's limit on requests without a session. With an `Authorization` header, the session is checked first, whatever the kind. Every other kind needs a session, checked before the body is read; without one it gets `401 unauthenticated`.
 
-Authority bytes count toward the route's byte quota, as records do. That quota is the only bound on writer claims and key envelopes, as for records. There is no count limit, because every writing open adds a claim and every transition adds envelopes. Past the quota those kinds get `507 quota-exhausted`, refused before anything is stored. Membership transitions and recoveries are exempt from the quota, so a full route can still remove a device. Each is admin- or root-signed and fully verified before it is stored. A route keeps at most 2,048 of them, about 128 MiB at the 64 KiB control limit; past that a transition or recovery gets `507 quota-exhausted`. The authority has no lifetime limit of its own. A request reads the route's replayed authority from the relay's authority cache, keyed by the log's high-water mark and head. A cache miss replays the stored transitions once, so the replay a request can cost is bounded by this cap.
+Authority bytes count toward the route's byte quota, as records do. That quota is the only bound on writer claims and key envelopes, as for records. There is no count limit, because every writing open adds a claim and every transition adds envelopes. Past the quota those kinds get `507 quota-exhausted`, refused before anything is stored. Membership transitions and recoveries are exempt from the quota, so a full route can still remove a device. Each is admin- or root-signed and fully verified before it is stored. A route keeps at most 2,048 of them, about 192 MiB at the 96 KiB control limit; past that a transition or recovery gets `507 quota-exhausted`. The authority has no lifetime limit of its own. A request reads the route's replayed authority from the relay's authority cache, keyed by the log's high-water mark and head. A cache miss replays the stored transitions once, so the replay a request can cost is bounded by this cap.
 
 ### Commit hints
 

@@ -433,10 +433,10 @@ impl World {
         let named = self.records.get_mut("r-unknown-suite").unwrap();
         let at = named
             .bytes
-            .windows(18)
-            .position(|w| w == b"matters-sync-pq-v0")
+            .windows(21)
+            .position(|w| w == b"matters-sync-cnsa2-v0")
             .unwrap();
-        named.bytes[at + 17] = b'9';
+        named.bytes[at + 20] = b'9';
     }
 
     async fn restart(&mut self, crash: Option<&str>) {

@@ -5,8 +5,8 @@
 //! secret32     = 256 bits of OS entropy, shown once as 24 BIP39 English words
 //! seed(label)  = HKDF-SHA384(salt = suite, ikm = secret32,
 //!                            info = CBOR([label, app16, tenant16, collection16])), 32 bytes
-//! root key     = ML-DSA-65 KeyGen(seed("matters-sync/v0/recovery-root"))
-//! recovery KEM = MLKEM768-P256 DeriveKeyPair(seed("matters-sync/v0/recovery-kem"))
+//! root key     = ML-DSA-87 KeyGen(seed("matters-sync/v0/recovery-root"))
+//! recovery KEM = MLKEM1024-P384 DeriveKeyPair(seed("matters-sync/v0/recovery-kem"))
 //! ```
 //!
 //! The root key signs the collection's genesis and, after loss, the

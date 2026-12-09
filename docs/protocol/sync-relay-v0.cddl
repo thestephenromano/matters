@@ -10,7 +10,7 @@ challenge-response = {"challenge": id32, "expires": unix-ms}
 
 session-request = {
   "route": route, "device": hash48, "challenge": id32,
-  "signature": bstr .size 3309
+  "signature": bstr .size 4627
 }
 ; signed input: CBOR(["matters-sync/v0/relay-session",
 ;                     application, tenant, collection, device, challenge])

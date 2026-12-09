@@ -930,8 +930,8 @@ fn malformed_but_admin_signed_key_plaintext_is_rejected_after_hpke() {
             .unwrap();
         let mut hpke: Hpke<Provider> = Hpke::try_new(
             Mode::Base,
-            KemAlgorithm::MlKem768P256,
-            KdfAlgorithm::HkdfSha256,
+            KemAlgorithm::MlKem1024P384,
+            KdfAlgorithm::HkdfSha384,
             AeadAlgorithm::Aes256Gcm,
         )
         .unwrap();
@@ -1154,8 +1154,8 @@ fn a_writer_start_naming_a_predecessor_is_refused() {
     body.extend([22; 32]);
     let mut bytes = vec![0x82];
     bytes.extend(body);
-    bytes.extend([0x59, 0x0c, 0xed]);
-    bytes.extend([0; 3309]);
+    bytes.extend([0x59, 0x12, 0x13]);
+    bytes.extend([0; 4627]);
     assert_eq!(parse(&bytes).map(|_| ()), Err(Error::Format));
     assert_eq!(s.authority.admit_writer(&bytes, DOC), Err(Error::Format));
     // The root itself, with its null, still parses and is admitted.
@@ -1472,13 +1472,13 @@ fn invitation_formats_match_independent_known_answers() {
     assert_eq!(invitation.secret.code(), "00041061050R3GG28A1C60T3GF");
     assert_eq!(
         hex(&invitation.secret.lookup(&route()).unwrap()),
-        "f9a70d84bbbe4c079fb398fa2006ef28"
+        "643bf2d13973546ff57da222a33efe3b"
     );
     let encoded = invitation.encode().unwrap();
     assert_eq!(
         hex(&encoded),
         concat!(
-            "8900726d6174746572732d73796e632d70712d76306a696e7669746174696f6e",
+            "8900756d6174746572732d73796e632d636e7361322d76306a696e7669746174696f6e",
             "50010101010101010101010101010101015002020202020202020202020202020202",
             "5003030303030303030303030303030303",
             "5830111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
@@ -1489,8 +1489,8 @@ fn invitation_formats_match_independent_known_answers() {
     assert_eq!(
         hex(&invitation.offer().unwrap()[encoded.len() - 17 + 6..]),
         concat!(
-            "5830e64b19ef3139a7f3d9f530a1b869e9161c79d6e18eb91e06fea2aa4b0235",
-            "7d8942e3b5b2dfbad48a81db4d6d2d7a2e42"
+            "5830af9cadce3583e23f7d812904ec23f697d5b46d26862af569cf6ed522db66b2",
+            "f7b3e12d8ec2bec0f4ba60b15dc55587ec"
         ),
         "the offer's tag"
     );
@@ -1898,11 +1898,11 @@ fn recovery_seeds_match_independent_known_answers_and_bind_the_route() {
     let (root, kem) = recovery_seeds(&secret, &route()).unwrap();
     assert_eq!(
         hex(&root),
-        "78dd282134c40fa3b8ff0a8b0524b97c872f4722ec60a8f83e67ac44e4e2f162"
+        "d36e3500f269cb828a17435ee22afb6aaee6ad26e966e5f2f10a6c786f0b2e83"
     );
     assert_eq!(
         hex(&kem),
-        "62caaa193d194693ac6c853115cee129325ac232f83e9b9aedcab8a2e74aeae1"
+        "9a42f52987781f3142ff2f4b9d92cdbc71019cc83f9d7bc803aea06902fa4db9"
     );
     let mut elsewhere = route();
     elsewhere.collection = [9; 16];

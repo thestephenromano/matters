@@ -4,7 +4,7 @@
 //! ```text
 //! fingerprint = SHA-384(CBOR([algorithm_label, public_key_bytes]))
 //! device_id   = SHA-384(CBOR(["matters-sync/v0/device", signing_fp48, kem_fp48]))
-//! root_id     = fingerprint("ML-DSA-65", root_signing_key)
+//! root_id     = fingerprint("ML-DSA-87", root_signing_key)
 //! ```
 //!
 //! Identity hashes bind exact key bytes; they do not certify that a key is
@@ -19,29 +19,29 @@ use crate::record::{generate_signing_key, SigningKey, VerificationKey};
 
 type Provider = hpke_rs_libcrux::HpkeLibcrux<hpke_rs_libcrux::HpkeLibcruxPrng>;
 
-/// Bytes of an MLKEM768-P256 public key: ML-KEM-768 (1184) and an
-/// uncompressed P-256 point (65).
-pub const KEM_PUBLIC_KEY_BYTES: usize = 1249;
-/// Bytes of an MLKEM768-P256 encapsulation: ML-KEM ciphertext (1088) and an
-/// uncompressed P-256 point (65).
-pub const KEM_ENCAPSULATION_BYTES: usize = 1153;
-/// The fingerprint label of an ML-DSA-65 verification key.
-pub const SIGNATURE_KEY_LABEL: &str = "ML-DSA-65";
-/// The fingerprint label of an MLKEM768-P256 public key.
-pub const KEM_KEY_LABEL: &str = "MLKEM768-P256/draft-ietf-hpke-pq-05";
+/// Bytes of an MLKEM1024-P384 public key: ML-KEM-1024 (1568) and an
+/// uncompressed P-384 point (97).
+pub const KEM_PUBLIC_KEY_BYTES: usize = 1665;
+/// Bytes of an MLKEM1024-P384 encapsulation: ML-KEM-1024 ciphertext (1568)
+/// and an uncompressed P-384 point (97).
+pub const KEM_ENCAPSULATION_BYTES: usize = 1665;
+/// The fingerprint label of an ML-DSA-87 verification key.
+pub const SIGNATURE_KEY_LABEL: &str = "ML-DSA-87";
+/// The fingerprint label of an MLKEM1024-P384 public key.
+pub const KEM_KEY_LABEL: &str = "MLKEM1024-P384/draft-ietf-hpke-pq-05";
 const DEVICE_LABEL: &str = "matters-sync/v0/device";
 
 pub(crate) fn sha384(bytes: &[u8]) -> Hash {
     libcrux_sha2::sha384(bytes)
 }
 
-/// The suite's single HPKE configuration: Base mode, MLKEM768-P256,
-/// HKDF-SHA256, AES-256-GCM, with the provider's OS-seeded PRNG.
+/// The suite's single HPKE configuration: Base mode, MLKEM1024-P384,
+/// HKDF-SHA384, AES-256-GCM, with the provider's OS-seeded PRNG.
 pub(crate) fn hpke() -> Result<Hpke<Provider>> {
     Hpke::try_new(
         Mode::Base,
-        KemAlgorithm::MlKem768P256,
-        KdfAlgorithm::HkdfSha256,
+        KemAlgorithm::MlKem1024P384,
+        KdfAlgorithm::HkdfSha384,
         AeadAlgorithm::Aes256Gcm,
     )
     .map_err(|_| Error::Crypto)
@@ -69,7 +69,7 @@ pub fn device_id(signing: &VerificationKey, kem: &KemPublicKey) -> Result<Hash> 
     Ok(sha384(&e.into_writer()))
 }
 
-/// An MLKEM768-P256 public key, as the roster lists it. Its size is fixed;
+/// An MLKEM1024-P384 public key, as the roster lists it. Its size is fixed;
 /// its validity is only established by an HPKE operation that uses it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct KemPublicKey(Box<[u8; KEM_PUBLIC_KEY_BYTES]>);
@@ -90,7 +90,7 @@ impl std::fmt::Debug for KemPublicKey {
     }
 }
 
-/// An MLKEM768-P256 private key. Zeroed when dropped (by the provider);
+/// An MLKEM1024-P384 private key. Zeroed when dropped (by the provider);
 /// never printed or cloned.
 pub struct KemPrivateKey(HpkePrivateKey);
 
@@ -106,7 +106,7 @@ impl std::fmt::Debug for KemPrivateKey {
     }
 }
 
-/// An MLKEM768-P256 key pair derived (RFC 9180 `DeriveKeyPair`) from 32
+/// An MLKEM1024-P384 key pair derived (RFC 9180 `DeriveKeyPair`) from 32
 /// bytes of fresh OS entropy. A predictable seed gives a predictable key.
 pub fn generate_kem_key(seed: [u8; 32]) -> Result<(KemPrivateKey, KemPublicKey)> {
     let pair = hpke()?.derive_key_pair(&seed).map_err(|_| Error::Crypto)?;
@@ -181,7 +181,7 @@ impl std::fmt::Debug for DeviceKeys {
     }
 }
 
-/// A roster entry `[device48, signing_key1952, kem_key1249, role]`. Role 1
+/// A roster entry `[device48, signing_key2592, kem_key1665, role]`. Role 1
 /// is writer+admin, role 0 writer. The ID is checked against both keys when
 /// a roster is admitted, not when it is parsed.
 #[derive(Clone, Debug)]

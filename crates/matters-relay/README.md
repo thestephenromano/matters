@@ -12,7 +12,7 @@ The durable encrypted sync relay (#38). It implements [the sync service contract
 - operator quotas.
 
 **The v0 HTTP API** (`api::router`, on axum over HTTP/1.1 and cleartext HTTP/2) has:
-- device sessions: a single-use 60-second challenge answered with the enrolled ML-DSA-65 key, and a 15-minute bearer token stored as its SHA-384, with membership checked again on every request;
+- device sessions: a single-use 60-second challenge answered with the enrolled ML-DSA-87 key, and a 15-minute bearer token stored as its SHA-384, with membership checked again on every request;
 - record and authority uploads and pages, with deterministic CBOR bodies and every error in the contract's code and status.
 
 The `matters-relay` binary serves it. Set `MATTERS_RELAY_DATABASE_URL` and optionally `MATTERS_RELAY_LISTEN` (default `127.0.0.1:8484`). TLS terminates at a proxy in front (#44).

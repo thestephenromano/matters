@@ -1,14 +1,14 @@
 //! The content-record codec (docs/SYNC_RECORD_CONTRACT.md, sync-record-v0.cddl).
 //! Parsing checks structure, canonical encoding, sizes and the expected route
 //! only: it never authorizes or opens a record. Ported from the approved
-//! prototype unchanged in behavior; the prototype's independent golden
-//! fixtures check it here too.
+//! prototype; the suite is now CNSA 2.0 (#307), and the independent golden
+//! fixtures in `tests/vectors/record-contract` check it.
 
 use minicbor::{Decoder, Encoder};
 use std::convert::Infallible;
 
-pub const SUITE: &str = "matters-sync-pq-v0";
-pub const SIGNATURE_BYTES: usize = 3309;
+pub const SUITE: &str = "matters-sync-cnsa2-v0";
+pub const SIGNATURE_BYTES: usize = 4627;
 pub const MAX_PLAINTEXT_BYTES: usize = 1024 * 1024;
 pub const MAX_CIPHERTEXT_BYTES: usize = MAX_PLAINTEXT_BYTES + 16;
 // Field-by-field size derivation from sync-record-v0.cddl. Text/byte strings

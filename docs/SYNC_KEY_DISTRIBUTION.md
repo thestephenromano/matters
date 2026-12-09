@@ -4,7 +4,7 @@ Status: bounded, test-only extension of [ADR 0002](decisions/0002-post-quantum-s
 
 ## Decision and implementation boundary
 
-Reuse the already approved minicbor 2.3.1, HPKE/libcrux and ML-DSA stack, with the existing lockfile unchanged. The established constructions are [HPKE Base mode](https://www.rfc-editor.org/rfc/rfc9180.html), the [MLKEM768-P256 draft-05 construction](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq-05), [ML-DSA-65](https://csrc.nist.gov/pubs/fips/204/final), and [core deterministic CBOR](https://www.rfc-editor.org/rfc/rfc8949.html#section-4.2.1). The suite remains `matters-sync-pq-v0`: MLKEM768-P256, HKDF-SHA256 and AES-256-GCM, with pure ML-DSA-65 signatures. No new cryptographic construction, transport, queue, storage provider or dependency is selected here. [MLS](https://www.rfc-editor.org/rfc/rfc9420.html) remains the established group-lifecycle alternative evaluated in the ADR; this experiment does not claim its group security properties.
+Reuse the already approved minicbor 2.3.1, HPKE/libcrux and ML-DSA stack, with the existing lockfile unchanged; the suite became the CNSA 2.0 set on 2026-12-09 (#307, ADR 0002). The established constructions are [HPKE Base mode](https://www.rfc-editor.org/rfc/rfc9180.html), the [MLKEM1024-P384 draft-05 construction](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq-05), [ML-DSA-87](https://csrc.nist.gov/pubs/fips/204/final), and [core deterministic CBOR](https://www.rfc-editor.org/rfc/rfc8949.html#section-4.2.1). The suite remains `matters-sync-cnsa2-v0`: MLKEM1024-P384, HKDF-SHA384 and AES-256-GCM, with pure ML-DSA-87 signatures. No new cryptographic construction, transport, queue, storage provider or dependency is selected here. [MLS](https://www.rfc-editor.org/rfc/rfc9420.html) remains the established group-lifecycle alternative evaluated in the ADR; this experiment does not claim its group security properties.
 
 The implementation lives exclusively in [integration-test support](../experiments/sync-prototype/tests/support/key_distribution.rs). Nothing is exported to the application or attached to the prototype's SQLite journal. Authority, writer bindings and keys exist only in test memory. Keys are generated using the selected provider's OS-seeded RNG; entropy errors propagate. Secret-bearing wrappers have no Debug, Clone or serialization implementation, but this does **not** establish memory erasure, secure storage or crash safety.
 
@@ -13,29 +13,29 @@ The implementation lives exclusively in [integration-test support](../experiment
 [CDDL](protocol/sync-key-distribution-v0.cddl) fixes the structural message shapes. The authority rules below define the admitted experiment subset. The signature input is the original canonical input slice:
 
 ```text
-B = [0, "matters-sync-pq-v0", kind, app16, tenant16, collection16, signer48, body]
-record = [B, signature3309]
+B = [0, "matters-sync-cnsa2-v0", kind, app16, tenant16, collection16, signer48, body]
+record = [B, signature4627]
 signature context = ASCII("matters-sync/v0/" + kind)
 manifest hash = SHA-384(complete canonical signed record)
 ```
 
-All arrays have definite, exact lengths. Integer and length encodings are shortest; identifiers are byte strings. No tags, indefinite lengths, floats, trailing data or unknown message kinds are accepted. Parsing uses typed fixed fields and checks the roster count before allocating it. After parsing, re-encoding the whole bounded control record must reproduce the input. This intentionally differs from the content parser's field-width checks: content parsing borrows payloads up to its roughly 1 MiB wire cap without copying them, while whole-record comparison is confined to the 64 KiB control budget. Both strategies enforce the same deterministic-CBOR rules and have independent negative fixtures. The borrowed original `B` is verified, not a replacement transcript. Structural parsing is separate from authorization: for example, nonzero recovery generations parse but are unsupported by this experiment's authority state machine.
+All arrays have definite, exact lengths. Integer and length encodings are shortest; identifiers are byte strings. No tags, indefinite lengths, floats, trailing data or unknown message kinds are accepted. Parsing uses typed fixed fields and checks the roster count before allocating it. After parsing, re-encoding the whole bounded control record must reproduce the input. This intentionally differs from the content parser's field-width checks: content parsing borrows payloads up to its roughly 1 MiB wire cap without copying them, while whole-record comparison is confined to the 96 KiB control budget. Both strategies enforce the same deterministic-CBOR rules and have independent negative fixtures. The borrowed original `B` is verified, not a replacement transcript. Structural parsing is separate from authorization: for example, nonzero recovery generations parse but are unsupported by this experiment's authority state machine.
 
-Key fingerprints are `SHA-384(CBOR([algorithm_label, public_key_bytes]))`. Labels are exactly `ML-DSA-65` and `MLKEM768-P256/draft-ietf-hpke-pq-05`. A device ID is:
+Key fingerprints are `SHA-384(CBOR([algorithm_label, public_key_bytes]))`. Labels are exactly `ML-DSA-87` and `MLKEM1024-P384/draft-ietf-hpke-pq-05`. A device ID is:
 
 ```text
 SHA-384(CBOR(["matters-sync/v0/device", signing_key_fingerprint48, kem_key_fingerprint48]))
 ```
 
-The root signer ID is its signing-key fingerprint. Device IDs bind both keys; roles are separately authenticated by the roster. Roster entries are `[device48, signing_key1952, kem_key1249, role]`, sorted strictly by device ID, with no duplicates. Role 0 is writer; role 1 is writer+admin. Exactly one entry is admin and matches the body's admin ID. Public-key sizes and identity hashes do not certify mathematical key validity or prove possession; actual HPKE operations reject unusable recipient material. Enrollment possession proofs remain open.
+The root signer ID is its signing-key fingerprint. Device IDs bind both keys; roles are separately authenticated by the roster. Roster entries are `[device48, signing_key2592, kem_key1665, role]`, sorted strictly by device ID, with no duplicates. Role 0 is writer; role 1 is writer+admin. Exactly one entry is admin and matches the body's admin ID. Public-key sizes and identity hashes do not certify mathematical key validity or prove possession; actual HPKE operations reject unusable recipient material. Enrollment possession proofs remain open.
 
 | Kind | Exact body | Authority and supported subset |
 | --- | --- | --- |
-| `genesis` | `[root_key1952, recovery_kem_key1249, generation, roster, admin48, epoch, checkpoint48_or_null, key_commitment48]` | Root signature, independently supplied expected route and pinned root public key; generation 0, epoch 0, null checkpoint only. Commits to the epoch-0 content key. |
-| `membership` | `[generation, sequence, previous_manifest48, roster, admin48, epoch, recovery_kem_key1249, frontier, key_commitment48]` | Previous manifest's admin; generation 0; sequence and epoch each advance by exactly one; same admin/recovery keys; unchanged or reduced roster only. Commits to the new epoch's content key. The experiment admits only an empty `frontier`; production populates it (see [Revocation](#revocation)). |
+| `genesis` | `[root_key2592, recovery_kem_key1665, generation, roster, admin48, epoch, checkpoint48_or_null, key_commitment48]` | Root signature, independently supplied expected route and pinned root public key; generation 0, epoch 0, null checkpoint only. Commits to the epoch-0 content key. |
+| `membership` | `[generation, sequence, previous_manifest48, roster, admin48, epoch, recovery_kem_key1665, frontier, key_commitment48]` | Previous manifest's admin; generation 0; sequence and epoch each advance by exactly one; same admin/recovery keys; unchanged or reduced roster only. Commits to the new epoch's content key. The experiment admits only an empty `frontier`; production populates it (see [Revocation](#revocation)). |
 | `writer_start` | `[manifest48, document16, device48, incarnation32, actor_u64, null]` | A root: the device's first writer for the document. Current roster device signs as itself; document is independently expected; actor and incarnation admission described below. A start naming a predecessor is malformed: a replacement is a `writer_handoff`. |
 | `writer_handoff` | `[manifest48, document16, device48, incarnation32, actor_u64, predecessor_incarnation32, closing_head48_or_null]` | Current device signs a fresh successor and an exact closed content prefix. See [writer lifecycle](SYNC_WRITER_LIFECYCLE.md) for durable admission and historical eligibility. |
-| `key_envelope` | `[manifest48, epoch, recipient48, recipient_key_fingerprint48, "content-key", encapsulation1153, ciphertext, authority48]` | Current admin signs and is the authority; recipient must be in the current verified roster. |
+| `key_envelope` | `[manifest48, epoch, recipient48, recipient_key_fingerprint48, "content-key", encapsulation1665, ciphertext, authority48]` | Current admin signs and is the authority; recipient must be in the current verified roster. |
 
 Self-signing a genesis does not establish trust: the root public key and app/tenant/collection binding must arrive through a trusted independent path. Tests supply these out of band. This does not implement the user ceremony or authenticate an account login as enrollment.
 
@@ -91,7 +91,7 @@ The import gate accepts only a first `data` record with null predecessor, curren
 
 The experiment chooses 1..16 roster members, 64 KiB maximum control input, at most 16 membership transitions and 16 admitted writer incarnations per authority instance. These budgets bound test support and preserve inspectable histories. The independent 16-member genesis is 58,899 bytes. In the experiment, one additional member, transition or writer is explicitly rejected.
 
-Production keeps the per-object budgets: 1..16 roster members, at most 64 closing-frontier entries, and 64 KiB per control. It has no lifetime cap on transitions, recoveries or writer incarnations. Each of those is a signed control the device stores anyway. A device has at most one active writer per document, because a second root or a second successor of one incarnation freezes its lineage. A handed-off incarnation is closed and no longer counts as active. So the active writers of a document are bounded by the roster, however often devices reopen. `authority_tests.rs` applies 20 transitions and 40 successive writers. `revocation_tests.rs` (`matters-core`) runs 40 reopen-and-resume cycles across two devices that keep sealing and receiving, and applies a removal and a recovery after 20 transitions. Input is capped before decoding; fixed key lengths and roster count are checked before copying. The existing content-record cap remains separate. These controls do not establish a decompression, engine CPU, memory or total cryptographic-work bound for hostile signed Loro payloads.
+Production keeps the per-object budgets: 1..16 roster members, at most 64 closing-frontier entries, and 96 KiB per control: under the CNSA 2.0 suite a full 16-member genesis is 78,172 bytes, and a transition adds at most 64 frontier entries of 152 bytes (#307). It has no lifetime cap on transitions, recoveries or writer incarnations. Each of those is a signed control the device stores anyway. A device has at most one active writer per document, because a second root or a second successor of one incarnation freezes its lineage. A handed-off incarnation is closed and no longer counts as active. So the active writers of a document are bounded by the roster, however often devices reopen. `authority_tests.rs` applies 20 transitions and 40 successive writers. `revocation_tests.rs` (`matters-core`) runs 40 reopen-and-resume cycles across two devices that keep sealing and receiving, and applies a removal and a recovery after 20 transitions. Input is capped before decoding; fixed key lengths and roster count are checked before copying. The existing content-record cap remains separate. These controls do not establish a decompression, engine CPU, memory or total cryptographic-work bound for hostile signed Loro payloads.
 
 The [active execution evidence](../experiments/sync-prototype/evidence/record-contract-2026-11-18.json) binds source, schemas, documents and fixture generators to a source commit. CI runs on every pull request and main push, checks its hashes, independently regenerates both fixture sets, and executes formatting, Clippy and the full prototype suite. This avoids a separate path allowlist drifting from the evidence manifest. Generator guard tests exercise drift and version-pin rejection with and without Python optimization. The key-distribution tests cover forged signers, changed recipients/keys, stale epochs, malformed authenticated key plaintext, invalid roster material, actor collisions, unsupported ceremonies and competing valid membership successors.
 
@@ -117,7 +117,7 @@ The [writer lifecycle extension](SYNC_WRITER_LIFECYCLE.md) adds a distinct `writ
 
 ## Enrollment
 
-Production code extends the experiment for [#37](https://github.com/thestephenromano/matters/issues/37), following the maintainer decision of 2026-11-21 recorded there. A new device joins through a one-time invitation from the admin device. The construction uses only HKDF-SHA384 and HMAC-SHA384 (libcrux 0.0.9, the provider family already pinned) and ML-DSA-65, with no classical key agreement and no PAKE. [The enrollment module](../crates/matters-sync/src/authority/enrollment.rs) implements it.
+Production code extends the experiment for [#37](https://github.com/thestephenromano/matters/issues/37), following the maintainer decision of 2026-11-21 recorded there. A new device joins through a one-time invitation from the admin device. The construction uses only HKDF-SHA384 and HMAC-SHA384 (libcrux 0.0.9, the provider family already pinned) and ML-DSA-87, with no classical key agreement and no PAKE. [The enrollment module](../crates/matters-sync/src/authority/enrollment.rs) implements it.
 
 ```text
 invitation = [0, suite, "invitation", app16, tenant16, collection16, root48, manifest48, secret16]
@@ -126,10 +126,10 @@ code       = Crockford base32 of secret16: 26 characters, the first 0-7
 key(label) = HKDF-SHA384(salt = suite, ikm = secret16, info = CBOR([label, app16, tenant16, collection16]))
 lookup16   = key("matters-sync/v0/invitation-lookup")
 tag        = HMAC-SHA384(key("matters-sync/v0/invitation-offer"), offer's first eight items as an array)
-enrollment_request body = [manifest48, signing_key1952, kem_key1249, binding48], signer = device48
+enrollment_request body = [manifest48, signing_key2592, kem_key1665, binding48], signer = device48
 binding    = HMAC-SHA384(key("matters-sync/v0/enrollment"),
              CBOR(["matters-sync/v0/enrollment", suite, app16, tenant16, collection16,
-                   root48, manifest48, device48, signing_key1952, kem_key1249]))
+                   root48, manifest48, device48, signing_key2592, kem_key1665]))
 ```
 
 - **Invitation.** The admin draws 16 bytes (128 bits) of OS entropy, read directly through `getrandom`, and shows the invitation as a QR code. Alternatively it shows the 26-character code and publishes the offer under the lookup, so a device that has only the code can fetch the route, root ID and manifest. The code-holding device checks the offer's tag before using anything in it. The secret is one-time, and the admin's application forgets it after one accepted request.
@@ -169,8 +169,8 @@ When every device is lost, a 256-bit recovery secret restores the collection. Al
 ```text
 seed(label)  = HKDF-SHA384(salt = suite, ikm = secret32,
                            info = CBOR([label, app16, tenant16, collection16])), 32 bytes
-root key     = ML-DSA-65 KeyGen(seed("matters-sync/v0/recovery-root"))
-recovery KEM = MLKEM768-P256 DeriveKeyPair(seed("matters-sync/v0/recovery-kem"))
+root key     = ML-DSA-87 KeyGen(seed("matters-sync/v0/recovery-root"))
+recovery KEM = MLKEM1024-P384 DeriveKeyPair(seed("matters-sync/v0/recovery-kem"))
 root_recovery body = membership body, signed by the root under "matters-sync/v0/root_recovery"
 ```
 
@@ -335,7 +335,7 @@ The first signed entry for an incarnation binds, and a later one changes nothing
 
 **The contract's scope.** An honest admin's frontier closes what the admin has seen. Records the removed device made but the admin never received are not admitted by anyone, even if the device made them before it was removed. A device that applied a removed device's records beyond the frontier before it learned of the removal keeps them, as for a handoff whose prefix it had passed. From then on it admits nothing more of that writer: a receiver refuses a writer's next record once its chain holds the closing head (a null head is held from the start). The frontier therefore bounds every record admitted after the removal is known. As before, a withheld transition is not detectable from a root pin alone.
 
-**Known limit: the authority log is not compacted.** The log only grows. It gains one writer claim of about 3.7 KB per writing open, the first seal of an open that writes or makes a checkpoint, and a transition plus about 4.9 KB of envelope per member per membership change. An open that writes nothing, such as a `matters-syncd` run or an app launch with no edit, adds nothing (`writer_claim_tests.rs`). The relay bounds a route by its byte quota and at most 2,048 transitions ([service contract](SYNC_SERVICE_CONTRACT.md)). A device that reads the whole log holds it in memory, under the client's caps:
+**Known limit: the authority log is not compacted.** The log only grows. It gains one writer claim of about 5.0 KB per writing open, the first seal of an open that writes or makes a checkpoint, and a transition plus about 4.9 KB of envelope per member per membership change. An open that writes nothing, such as a `matters-syncd` run or an app launch with no edit, adds nothing (`writer_claim_tests.rs`). The relay bounds a route by its byte quota and at most 2,048 transitions ([service contract](SYNC_SERVICE_CONTRACT.md)). A device that reads the whole log holds it in memory, under the client's caps:
 - **Joining or recovering:** the authority log up to 128 MiB. At 4 writing opens a day on each of 3 devices, this is 134,217,728 / (12 × 3,695 × 365) ≈ 8.3 years of writing opens. A single device at 4 writing opens a day has about 25 years. Membership changes add little at this scale: a change with 3 members is about 33 KB.
 - **Recovering:** the relay's content records up to 512 MiB as well. At about 4.8 KB per edit (the #40 workloads), that is about 110,000 edits, or about 6 years at 50 edits a day.
 

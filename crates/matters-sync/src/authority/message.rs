@@ -2,18 +2,18 @@
 //! sync-key-distribution-v0.cddl):
 //!
 //! ```text
-//! B = [0, "matters-sync-pq-v0", kind, app16, tenant16, collection16, signer48, body]
-//! record = [B, signature3309]
+//! B = [0, "matters-sync-cnsa2-v0", kind, app16, tenant16, collection16, signer48, body]
+//! record = [B, signature4627]
 //! signature context = ASCII("matters-sync/v0/" + kind)
 //! ```
 //!
 //! Parsing checks structure, sizes and canonical encoding only: after typed
 //! decoding, re-encoding the whole record must reproduce the input, which the
-//! 64 KiB control budget keeps cheap. It never authorizes a message; that is
-//! [`Authority`](super::Authority)'s job. Ported from the prototype unchanged
-//! in behavior; its independent golden fixtures check it here too.
+//! 96 KiB control budget keeps cheap. It never authorizes a message; that is
+//! [`Authority`](super::Authority)'s job. Ported from the prototype; the
+//! independent golden fixtures in `tests/vectors/key-distribution` check it.
 
-use libcrux_ml_dsa::ml_dsa_65;
+use libcrux_ml_dsa::ml_dsa_87;
 use minicbor::{Decoder, Encoder};
 
 use super::identity::{KemPublicKey, Member, KEM_ENCAPSULATION_BYTES, KEM_PUBLIC_KEY_BYTES};
@@ -21,8 +21,13 @@ use super::{Error, Hash, Id, Result};
 use crate::record::{SigningKey, VerificationKey, VERIFICATION_KEY_BYTES};
 use crate::wire::{self, SIGNATURE_BYTES, SUITE};
 
-/// The largest control record accepted, checked before decoding.
-pub const MAX_CONTROL_BYTES: usize = 64 * 1024;
+/// The largest control record accepted, checked before decoding. Under the
+/// CNSA 2.0 suite (#307) a genesis with a full 16-member roster is 78,172
+/// bytes (the independent oracle's `max_genesis_bytes`: each member carries
+/// an ML-DSA-87 key of 2,592 bytes and an MLKEM1024-P384 key of 1,665), and
+/// a transition adds at most 64 frontier entries of 152 bytes: about
+/// 87.9 KB. 96 KiB leaves room above that and no more.
+pub const MAX_CONTROL_BYTES: usize = 96 * 1024;
 /// The largest roster accepted, checked before it is allocated.
 pub const MAX_ROSTER: usize = 16;
 /// The most closing-frontier entries one transition carries, checked before
@@ -357,7 +362,7 @@ pub fn sign(
     signer: &SigningKey,
     signing_randomness: [u8; 32],
 ) -> Result<Vec<u8>> {
-    let signature = ml_dsa_65::sign(
+    let signature = ml_dsa_87::sign(
         &signer.0,
         &signing_bytes(message)?,
         &signature_context(message.body.kind()),
@@ -380,8 +385,8 @@ impl ParsedControl<'_> {
     /// Verify the signature for the given key. The caller takes that key
     /// from authenticated state, never from the message itself.
     pub(crate) fn verify(&self, key: &VerificationKey) -> Result<()> {
-        let signature = ml_dsa_65::MLDSA65Signature::new(*self.signature);
-        ml_dsa_65::verify(
+        let signature = ml_dsa_87::MLDSA87Signature::new(*self.signature);
+        ml_dsa_87::verify(
             &key.0,
             self.signed,
             &signature_context(self.message.body.kind()),

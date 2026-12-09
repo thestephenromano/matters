@@ -255,8 +255,8 @@ impl Manifest {
 /// (#45). They are exempt from the byte quota, because each is admin- or
 /// root-signed and
 /// fully verified before it is stored, and a full route must still be able
-/// to remove a device. This cap bounds them instead: at most 2,048 of 64 KiB
-/// each, 128 MiB per route outside the byte quota. The authority itself has
+/// to remove a device. This cap bounds them instead: at most 2,048 of 96 KiB
+/// each, 192 MiB per route outside the byte quota. The authority itself has
 /// no lifetime limit on transitions. Replaying them is what an authority
 /// cache miss costs. A request otherwise reads the route's replayed
 /// authority from the cache, keyed by the log's high-water mark and head,

@@ -15,7 +15,7 @@ CREATE TABLE routes (
     application BYTEA NOT NULL CHECK (length(application) = 16),
     tenant BYTEA NOT NULL CHECK (length(tenant) = 16),
     collection BYTEA NOT NULL CHECK (length(collection) = 16),
-    root_key BYTEA NOT NULL CHECK (length(root_key) = 1952),
+    root_key BYTEA NOT NULL CHECK (length(root_key) = 2592),
     generation BYTEA NOT NULL CHECK (length(generation) = 16),
     record_high_water BIGINT NOT NULL DEFAULT 0 CHECK (record_high_water >= 0),
     authority_high_water BIGINT NOT NULL DEFAULT 0 CHECK (authority_high_water >= 0),
