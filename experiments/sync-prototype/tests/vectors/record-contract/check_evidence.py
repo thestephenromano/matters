@@ -12,14 +12,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[5]
 MANIFEST = ROOT / "experiments/sync-prototype/evidence/record-contract-2026-11-18.json"
 REQUIRED = {
-    "docs/SYNC_BIDIRECTIONAL.md",
     "experiments/sync-prototype/tests/cases/bidirectional.rs",
-    "docs/SYNC_ATOMIC_SENDER.md",
     "experiments/sync-prototype/tests/support/atomic_sender.rs",
     "experiments/sync-prototype/tests/cases/atomic_sender.rs",
-    "docs/SYNC_WRITER_LIFECYCLE.md",
     "experiments/sync-prototype/tests/cases/writer_lifecycle.rs",
-    "docs/SYNC_DURABLE_RECEIVE.md",
     "experiments/sync-prototype/REVIEW_DURABLE_RECEIVE.md",
     "experiments/sync-prototype/REVIEW_WRITER_LIFECYCLE.md",
     "experiments/sync-prototype/REVIEW_ATOMIC_SENDER.md",
@@ -44,16 +40,11 @@ REQUIRED = {
     "experiments/sync-prototype/tests/crash.rs",
     "experiments/sync-prototype/tests/support/record_chain.rs",
     "experiments/sync-prototype/REVIEW_ENCRYPTED_OUTBOX.md",
-    "docs/SYNC_ENCRYPTED_OUTBOX.md",
     "experiments/sync-prototype/tests/support/encrypted_outbox.rs",
     "experiments/sync-prototype/tests/cases/encrypted_outbox.rs",
-    "docs/SYNC_DESIGN.md",
-    "docs/decisions/0002-post-quantum-sync.md",
     "experiments/sync-prototype/REVIEW_KEY_DISTRIBUTION.md",
     "experiments/sync-prototype/tests/support/record_crypto.rs",
     "experiments/sync-prototype/tests/vectors/check_oracles.py",
-    "docs/SYNC_KEY_DISTRIBUTION.md",
-    "docs/protocol/sync-key-distribution-v0.cddl",
     "experiments/sync-prototype/tests/key_distribution.rs",
     "experiments/sync-prototype/tests/support/key_distribution.rs",
     "experiments/sync-prototype/tests/vectors/key-distribution/generate.py",
@@ -65,10 +56,12 @@ REQUIRED = {
     "experiments/sync-prototype/tests/vectors/record-contract/golden.json",
     "experiments/sync-prototype/tests/vectors/record-contract/check_evidence.py",
     "experiments/sync-prototype/tests/vectors/record-contract/requirements.txt",
-    "docs/protocol/sync-record-v0.cddl",
-    "docs/SYNC_RECORD_CONTRACT.md",
     "experiments/sync-prototype/Cargo.lock",
     ".github/workflows/sync-prototype.yml",
+    # The protocol schemas as the prototype implements them, frozen at the
+    # suite it evaluated (#307); production's live in docs/protocol.
+    "experiments/sync-prototype/protocol/sync-record-v0.cddl",
+    "experiments/sync-prototype/protocol/sync-key-distribution-v0.cddl",
 }
 
 

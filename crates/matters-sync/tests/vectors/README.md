@@ -1,0 +1,14 @@
+# Independent vectors for matters-sync
+
+The protocol's known answers come from oracles that share no code with `matters-sync`. The tests here embed or read their output.
+
+| Oracle | Checks | Run |
+| --- | --- | --- |
+| `record-contract/generate.py` | Record encoding, the record-key derivation and AES-GCM, rejection splices (`golden.json`, read by `tests/record_tests.rs`) | pinned `cbor2` and `cryptography` (`record-contract/requirements.txt`); CI's "independent sync vector oracles" job runs `--check` |
+| `key-distribution/generate.py` | Genesis, membership, writer and envelope transcripts, frontiers, rejection splices (`golden.json`, read by `tests/authority_tests.rs`) | pinned `cbor2` and standard-library SHA-384; same CI job |
+| `invitation_kat.py` | Invitation codes, lookups, offers and recovery-word seeds | Python standard library; output embedded in `tests/authority_tests.rs` |
+| `checkpoint_kat.py` | Checkpoint statements and parts | Python standard library; output embedded in `tests/checkpoint_tests.rs` |
+
+Without `--check`, `generate.py` rewrites its `golden.json`: regeneration is explicit, and the CI job refuses any drift between a generator and its output.
+
+The record-contract and key-distribution oracles began in the sync prototype (`experiments/sync-prototype/tests/vectors/`). The prototype keeps its own copies, frozen at the suite it evaluated, and production's evolve here (#307).

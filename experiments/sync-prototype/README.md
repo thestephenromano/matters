@@ -2,6 +2,8 @@
 
 Implements the experiment approved in [ADR 0001](../../docs/decisions/0001-crdt-adoption.md) and [ADR 0002](../../docs/decisions/0002-post-quantum-sync.md). Tracks [#32](https://github.com/thestephenromano/matters/issues/32), [#33](https://github.com/thestephenromano/matters/issues/33), [#35](https://github.com/thestephenromano/matters/issues/35) and [#36](https://github.com/thestephenromano/matters/issues/36).
 
+**Frozen (#307).** The prototype stays at the suite it evaluated: MLKEM768-P256, HKDF-SHA256, AES-256-GCM and ML-DSA-65. It has its own copies of the v0 schemas (`protocol/`), and its execution evidence binds only its own files. Production `matters-sync` moved on: its vectors and their oracles are in `crates/matters-sync/tests/vectors/`, and its schemas in `docs/protocol/`.
+
 This standalone Rust workspace is outside the application's dependency graph. It never opens the default Matters database and rejects an existing database without its prototype format marker. **Its record journal is plaintext and unauthenticated.** The crypto tests include a separate in-memory key-distribution flow; this is not an encrypted sync client, transport, service or migration tool.
 
 ## Run
