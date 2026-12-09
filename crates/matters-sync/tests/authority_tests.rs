@@ -688,10 +688,7 @@ fn signed_content_still_requires_writer_epoch_kind_and_author() {
 }
 
 fn fixtures() -> Value {
-    serde_json::from_str(include_str!(
-        "../../../experiments/sync-prototype/tests/vectors/key-distribution/golden.json"
-    ))
-    .unwrap()
+    serde_json::from_str(include_str!("vectors/key-distribution/golden.json")).unwrap()
 }
 
 fn unhex(value: &str) -> Vec<u8> {

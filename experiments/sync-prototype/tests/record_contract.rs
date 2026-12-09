@@ -126,7 +126,7 @@ fn every_truncation_rejects_without_panicking() {
 
 #[test]
 fn cddl_schema_matches_structural_fixtures_with_an_independent_decoder() {
-    let schema = include_str!("../../../docs/protocol/sync-record-v0.cddl");
+    let schema = include_str!("../protocol/sync-record-v0.cddl");
     let f = fixtures();
     for v in f["vectors"].as_array().unwrap() {
         cddl_cat::validate_cbor_bytes("record", schema, &bytes(v, "structural_wire_hex")).unwrap();

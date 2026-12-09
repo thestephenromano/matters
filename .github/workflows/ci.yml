@@ -249,12 +249,29 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # The protocol's independent oracles (#307): the record and
+  # key-distribution golden vectors that matters-sync's tests check against
+  # regenerate byte for byte from pinned Python cbor2 and cryptography,
+  # which share no code with matters-sync.
+  oracles:
+    name: independent sync vector oracles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: "python -m pip install --only-binary=:all: -r crates/matters-sync/tests/vectors/record-contract/requirements.txt"
+      - run: python -I crates/matters-sync/tests/vectors/record-contract/generate.py --check
+      - run: python -I crates/matters-sync/tests/vectors/key-distribution/generate.py --check
+
   # The required check: passes only when every job above passed (every
   # leg of a matrix, so both Flatpak architectures).
   result:
     name: clippy and tests
     if: always()
-    needs: [lint, tests, ui, style, coverage, mutants, flatpak, fuzz, relay, image]
+    needs: [lint, tests, ui, style, coverage, mutants, flatpak, fuzz, relay, image, oracles]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

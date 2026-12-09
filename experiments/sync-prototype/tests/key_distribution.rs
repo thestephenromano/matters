@@ -608,7 +608,7 @@ fn bytes(v: &serde_json::Value, key: &str) -> Vec<u8> {
 #[test]
 fn independent_control_bytes_fingerprints_and_hpke_contexts_match() {
     let f = fixtures();
-    let schema = include_str!("../../../docs/protocol/sync-key-distribution-v0.cddl");
+    let schema = include_str!("../protocol/sync-key-distribution-v0.cddl");
     for v in f["vectors"].as_array().unwrap() {
         let wire = bytes(v, "wire_hex");
         let p = parse(&wire).unwrap();
@@ -1144,7 +1144,7 @@ fn competing_writer_successors_freeze_the_lineage_in_both_orders() {
 #[test]
 fn schema_and_parser_agree_on_structural_bootstrap_and_generation_values() {
     let s = setup();
-    let schema = include_str!("../../../docs/protocol/sync-key-distribution-v0.cddl");
+    let schema = include_str!("../protocol/sync-key-distribution-v0.cddl");
     for change in 0..4 {
         let mut message = if change == 3 {
             transition(&s)

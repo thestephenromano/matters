@@ -56,12 +56,12 @@ class EvidenceGuards(unittest.TestCase):
         # The prototype workflow runs on every PR, so binding an app-owned or
         # project-wide CI file would block unrelated app changes. App-side
         # SQLite claims are enforced by tests that app CI runs.
+        # The production protocol's documents and schemas are no longer the
+        # prototype's (#307): it is frozen at the suite it evaluated, with
+        # its own copies of the schemas, and production moved on.
         owned_prefixes = (
             "experiments/sync-prototype/",
-            "docs/SYNC_",
             "docs/SQLITE_",
-            "docs/protocol/sync-",
-            "docs/decisions/0002-post-quantum-sync.md",
             "ci/sqlite_",
             ".github/workflows/sync-prototype.yml",
         )
