@@ -8,10 +8,7 @@ use matters_sync::{generate_signing_key, seal, verify, ContentKey};
 use serde_json::Value;
 
 fn fixtures() -> Value {
-    serde_json::from_str(include_str!(
-        "vectors/record-contract/golden.json"
-    ))
-    .unwrap()
+    serde_json::from_str(include_str!("vectors/record-contract/golden.json")).unwrap()
 }
 
 fn unhex(s: &str) -> Vec<u8> {
