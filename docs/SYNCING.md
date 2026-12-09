@@ -47,6 +47,9 @@ If you lose every device, install Matters on a new one, open Sync, and use **Rec
 
 ## Changes not yet on the relay
 
+Your admin device renews the collection's encryption key on its own, long before any device has used it for its share of edits. If a device ever reaches its share first (it takes hundreds of millions of edits), Matters refuses to save further edits there and says so. Open Matters on the admin device, which renews the key, and that device can save again.
+
+
 If two copies of a device write conflicting changes, removing that device chooses which history sync accepts. A device that already applied excluded changes keeps them. Its Sync dialog warns that its tasks may differ from your other devices, even after the conflicting device is removed and after restarting Matters. Automatic repair is not available. Compare the tasks with another device before deciding what to keep; stopping sync keeps this copy and takes a backup, as described below.
 
 Sync shows how many changes are saved on this device but not yet on the relay. They are safe on this device and are sent when the relay can be reached. They are **not** backed up anywhere else until then.

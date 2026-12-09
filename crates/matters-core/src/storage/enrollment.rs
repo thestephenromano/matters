@@ -92,6 +92,29 @@ impl Database {
         self.change_membership(|joined| Ok((joined.authority.members()?, None)))
     }
 
+    /// As the admin, rotate the epoch once this device has sealed half its
+    /// allocation under the current key (#301), so no device reaches the
+    /// allocation in ordinary use. True if it rotated. Any other device
+    /// never rotates: at its allocation it stops sealing
+    /// ([`MattersError::SealsExhausted`]) until the admin rotates.
+    pub fn rotate_if_due(&self) -> Result<bool> {
+        let due = self.with_sealing(|conn, _, sync| {
+            let (Some(sealing), Some(joined)) = (sync.sealing.as_ref(), sync.membership.as_ref())
+            else {
+                return Ok(false);
+            };
+            if joined.require_admin().is_err() {
+                return Ok(false);
+            }
+            Ok(super::sealing::sealed_under(conn, sealing)? >= sealing.limits.rotate_after)
+        })?;
+        if due {
+            // Taken again inside: the admin's standing is checked there.
+            self.rotate_epoch()?;
+        }
+        Ok(due)
+    }
+
     /// Everything this device signed for others and not yet acknowledged,
     /// oldest first: exactly the bytes first stored.
     pub fn outgoing_controls(&self) -> Result<Vec<Outgoing>> {

@@ -76,7 +76,32 @@ Reservations and exact signed bytes survive restart. Every open for new sealing 
 
 The 1 MiB plaintext cap is the explicit provisional workload budget inherited from ADR 0002. The parser borrows ciphertext and parses a fixed number of fields without recursive allocation. The maximum wire length is derived from the schema's largest fields, integer widths, snapshot label and non-null predecessor; tests compare both its independent SHA-256 and length, then check that boundary and one byte beyond. Const field-size expressions derive the Rust cap from H, B, outer framing and signature sizes. This bounds parser input, not end-to-end memory or signature/import CPU. No decompression is performed by this layer; uncompressed payload admission is bounded separately by the same plaintext cap. Snapshot assembly, total inbox storage and engine import memory still require independent budgets.
 
-ADR 0002's provisional 2^32 records per CEK epoch gives an honest 256-bit random-ID birthday bound below 2^-193. It is an aggregate review budget, not something an offline device can enforce globally. It does not bound derived-key collisions, GCM forgery advantage or repeated verification attempts. Production enablement remains blocked until #33/#45 establish a reviewed multi-user security bound and #34/#36 define enforceable per-device allocation, failed-verification rate/concurrency limits, rotation and exhaustion behavior. There is deliberately no undocumented operational default pretending to satisfy those gates.
+### Usage budget (#301)
+
+The budget is `2^32` records per CEK epoch, held by a per-device allocation. The bound below is composed from published limits and one named assumption. It is for review in #45: it is not an independent proof.
+
+Each record's key `K` is derived from the CEK and a fresh 256-bit record ID, and encrypts exactly one message of at most `L ≈ 2^16 + 2^5` blocks (1 MiB plus AAD). With `N` records in an epoch and `S` their total blocks:
+
+| Term | Bound | Source |
+| --- | --- | --- |
+| Record-ID collision under one CEK | `N(N−1)/2^257`, below `2^-193` at `N = 2^32` | Birthday bound |
+| Derived keys vs independent random keys | `ε_dPRF(HMAC-SHA256) + ε_PRF(HMAC-SHA256)` | Assumption, below |
+| Confidentiality, all records | `Σ (s_i+2)^2 / 2^129 ≤ (L+2)(S+2N) / 2^129 ≈ S / 2^113` | Single-key GCM limit, [draft-irtf-cfrg-aead-limits-13](https://datatracker.ietf.org/doc/draft-irtf-cfrg-aead-limits/) §6.2.1, with `q = 1`, applied to each one-use key and summed |
+| Offline key search on any record key | `N·o / 2^256` for work `o` | AES-256 key length |
+| Integrity, per forged ciphertext reaching `open` | `2(L+1)/2^128 ≈ 2^-111` | Single-key GCM limit, §6.2.2 |
+
+- **Confidentiality grows with volume, not record count.** At `N = 2^32` records of the 1 MiB maximum, an epoch stays near `2^-65`. Across all collections and epochs on a relay, `S / 2^113` stays below `2^-50` up to `2^63` blocks. These are the targets: `2^-64` per epoch, `2^-50` per relay lifetime.
+- **The KDF assumption.** HKDF-Extract keys HMAC with the public record ID and carries the secret CEK as its message, so it needs HMAC-SHA256 to be a dual-PRF. Backendal, Bellare, Günther and Scarlata, ["When Messages are Keys: Is HMAC a dual-PRF?"](https://eprint.iacr.org/2023/861) (CRYPTO 2023), prove this for key sets meeting their feasibility condition. That fixed 32-byte CEKs meet it is a review item for #45, not established here.
+- **Verification attempts.** Records are verified against a member's ML-DSA-65 signature before they are opened (`Verified::open`), so no one without a member's signing key can make a device run GCM on a forged ciphertext. A member holds the CEK, so GCM integrity against members is moot: signatures and the authority carry it. A signed record that does not open is refused for good. No failed-decryption rate limit is needed at this layer.
+- **No catastrophic threshold.** No term depends on a counter nonce, so exceeding the budget degrades the bound linearly rather than breaking it.
+
+**Enforcement.** Each device counts the records it seals under each epoch's key, data records and snapshot parts alike, in the seal's own transaction (`sync_seal_counts`).
+- **Allocation:** `SEALS_PER_EPOCH = 2^32 / MAX_ROSTER = 2^28` per device. At the allocation, a seal, and with it the write, is refused with `MattersError::SealsExhausted`.
+- **Rotation:** the admin device rotates the epoch at `ROTATE_AFTER_SEALS = 2^27`, at the end of a sync round (`LocalStore::rotate_if_due`), and publishes the new epoch in the same round. Any other device never rotates. At its allocation it stops sealing until the admin's rotation reaches it.
+- **Copies:** a copied or restored database counts from its own state, so copies of a device can together exceed one allocation. The bound is linear, and copies already freeze the device's lineage (#278), so that is accepted.
+- **Recovery:** counts are kept per collection and epoch number. A recovered generation that numbered epochs afresh would count against the earlier epoch's entry: an overcount, which only rotates sooner.
+
+At `2^28` seals, about 73 years at 10,000 edits a day, the allocation exists to make the budget hold, not to be reached. Tests: `matters-core/tests/seal_budget_tests.rs` (counting, the refusal at the allocation and resumption after rotation, the admin's rotation, a forced record-ID collision refused whole and uncounted) and `matters-sync-client`'s `the_admin_rotates_the_key_when_its_seals_call_for_it_and_members_follow`. Entropy failure aborts sealing (`sealing::random` panics); nothing seals without fresh entropy.
 
 ### Production sealing (#36, 2026-11-20)
 

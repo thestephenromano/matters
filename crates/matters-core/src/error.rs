@@ -61,6 +61,12 @@ pub enum MattersError {
     #[error("Another copy of this database has synced as this device, so this device's history forked. Nothing was written. Ask the collection's admin to remove this device, then join again")]
     Forked,
 
+    /// This device has sealed its allocation of records under the
+    /// collection's current content key (#301): nothing was written. The
+    /// collection's admin rotates the key, after which sealing resumes.
+    #[error("This device has sealed its share of records under the collection's current key ({allocation}). Nothing was written. Open Matters on the collection's admin device so it rotates the key")]
+    SealsExhausted { allocation: u64 },
+
     /// A batch of changes would record more than one sync record holds:
     /// nothing changed. It is never split; send smaller batches (#203).
     #[error("These changes are too large to record at once ({bytes} bytes; the limit is {limit})")]

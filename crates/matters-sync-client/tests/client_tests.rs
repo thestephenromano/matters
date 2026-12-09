@@ -596,3 +596,33 @@ async fn a_new_device_starts_from_the_newest_checkpoint() {
     assert!(c_db.pending_records().unwrap().is_empty());
     relayed.finish().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_admin_rotates_the_key_when_its_seals_call_for_it_and_members_follow() {
+    let Some(relayed) = relay().await else { return };
+    let d = devices(&relayed).await;
+    let a = Client::new(&relayed.endpoint, d.a.clone()).unwrap();
+    let b = Client::new(&relayed.endpoint, d.b.clone()).unwrap();
+    assert!(!a.sync_once().await.unwrap().rotated_epoch, "not due");
+    b.sync_once().await.unwrap();
+    // A's next seal reaches its (lowered) rotation point (#301).
+    let (sealed, _) = d.a.seal_budget().unwrap().unwrap();
+    d.a.limit_seals(sealed + 100, sealed + 1).unwrap();
+    d.a.add_task(&mut Task::new(id(30), "the seal that calls for it", 5.0))
+        .unwrap();
+    let epoch = |db: &Database| db.sync_membership().unwrap().epoch;
+    let before = epoch(&d.a);
+    let round = a.sync_once().await.unwrap();
+    assert!(round.rotated_epoch, "{round:?}");
+    assert_eq!(epoch(&d.a), before.map(|e| e + 1));
+    // B follows the new epoch, and both go on syncing under its key.
+    b.sync_once().await.unwrap();
+    assert_eq!(epoch(&d.b), epoch(&d.a));
+    d.b.add_task(&mut Task::new(id(31), "from B, new key", 6.0))
+        .unwrap();
+    b.sync_once().await.unwrap();
+    a.sync_once().await.unwrap();
+    assert_eq!(titles(&d.a), titles(&d.b));
+    assert_eq!(d.b.seal_budget().unwrap().unwrap().0, 1);
+    relayed.finish().await;
+}

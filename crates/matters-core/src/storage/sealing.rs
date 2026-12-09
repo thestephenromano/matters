@@ -52,6 +52,37 @@ impl SealingIdentity {
     }
 }
 
+/// How many records one device may seal under one epoch's content key: the
+/// collection's budget of 2^32 records per epoch shared by its at most
+/// [`matters_sync::authority::MAX_ROSTER`] devices (#301). Each record's
+/// key is derived from the epoch key and a fresh 256-bit record ID and
+/// encrypts once, so the bound this keeps (`docs/SYNC_RECORD_CONTRACT.md`,
+/// "Usage budget") degrades smoothly past it; the allocation is what makes
+/// it hold.
+pub const SEALS_PER_EPOCH: u64 = (1 << 32) / matters_sync::authority::MAX_ROSTER as u64;
+
+/// An admin device rotates the epoch once it has sealed this many records
+/// under it, half its allocation, so no device reaches the allocation in
+/// ordinary use.
+pub const ROTATE_AFTER_SEALS: u64 = SEALS_PER_EPOCH / 2;
+
+/// A sealing writer's allocation and rotation point: [`SEALS_PER_EPOCH`]
+/// and [`ROTATE_AFTER_SEALS`], lowered only in tests.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SealLimits {
+    pub(crate) allocation: u64,
+    pub(crate) rotate_after: u64,
+}
+
+impl Default for SealLimits {
+    fn default() -> Self {
+        Self {
+            allocation: SEALS_PER_EPOCH,
+            rotate_after: ROTATE_AFTER_SEALS,
+        }
+    }
+}
+
 /// This open's sealing writer and collection membership.
 #[derive(Default)]
 pub(crate) struct SyncKeys {
@@ -68,6 +99,7 @@ pub(crate) struct Sealing {
     incarnation: [u8; 32],
     /// This incarnation's signed claim is stored: a commit sealed under it.
     pub(super) claimed: bool,
+    pub(super) limits: SealLimits,
 }
 
 /// A sealed record waiting for, or past, delivery.
@@ -134,6 +166,64 @@ pub(crate) fn still_open(sealing: &Sealing, joined: Option<&Joined>) -> Result<(
     Ok(())
 }
 
+#[cfg(feature = "test-support")]
+thread_local! {
+    static NEXT_RECORD_ID: std::cell::Cell<Option<[u8; 32]>> = const { std::cell::Cell::new(None) };
+}
+
+/// Give the next record sealed on this thread `id` instead of fresh
+/// entropy, to test what a collision does (#301). Test builds only: the
+/// feature is enabled only by dev-dependencies, never in a shipped binary.
+#[cfg(feature = "test-support")]
+pub fn force_next_record_id(id: [u8; 32]) {
+    NEXT_RECORD_ID.with(|next| next.set(Some(id)));
+}
+
+/// A new record's ID: 32 bytes of fresh OS entropy.
+fn record_id() -> [u8; 32] {
+    #[cfg(feature = "test-support")]
+    if let Some(id) = NEXT_RECORD_ID.with(|next| next.take()) {
+        return id;
+    }
+    random32()
+}
+
+/// How many records this device has sealed under the epoch `sealing` seals
+/// under.
+pub(crate) fn sealed_under(conn: &rusqlite::Connection, sealing: &Sealing) -> Result<u64> {
+    let sealed: Option<i64> = conn
+        .query_row(
+            "SELECT sealed FROM sync_seal_counts WHERE collection = ?1 AND epoch = ?2",
+            params![
+                sealing.identity.collection.as_slice(),
+                sealing.identity.epoch as i64
+            ],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(sealed.unwrap_or(0) as u64)
+}
+
+/// Count one more record sealed under `sealing`'s epoch, in the seal's own
+/// transaction, or refuse it once the device's allocation is used (#301).
+/// A refused seal fails its write whole, as a seal without keys does.
+fn count_seal(tx: &Transaction<'_>, sealing: &Sealing) -> Result<()> {
+    if sealed_under(tx, sealing)? >= sealing.limits.allocation {
+        return Err(MattersError::SealsExhausted {
+            allocation: sealing.limits.allocation,
+        });
+    }
+    tx.execute(
+        "INSERT INTO sync_seal_counts (collection, epoch, sealed) VALUES (?1, ?2, 1)
+         ON CONFLICT (collection, epoch) DO UPDATE SET sealed = sealed + 1",
+        params![
+            sealing.identity.collection.as_slice(),
+            sealing.identity.epoch as i64
+        ],
+    )?;
+    Ok(())
+}
+
 fn sealing_error(error: matters_sync::Error) -> MattersError {
     MattersError::Engine(format!("sealing: {error}"))
 }
@@ -149,6 +239,7 @@ pub(crate) fn seal_update(
     update: &[u8],
 ) -> Result<()> {
     fence(tx, sealing)?;
+    count_seal(tx, sealing)?;
     let head: Option<Vec<u8>> = tx.query_row(
         "SELECT head FROM sync_writers WHERE incarnation = ?1",
         params![sealing.incarnation.as_slice()],
@@ -159,7 +250,7 @@ pub(crate) fn seal_update(
         .transpose()
         .map_err(|_| MattersError::Engine("stored chain head".into()))?;
     let id = sealing.identity();
-    let record_id = random32();
+    let record_id = record_id();
     let batch = random32();
     let header = wire::Header {
         context: id.context(),
@@ -199,15 +290,17 @@ pub(crate) fn seal_update(
 /// writer. Snapshot records stand outside the writer's data chain: no
 /// predecessor, and the chain head does not move. Every part of one
 /// checkpoint shares `batch`. `_claim` stored or found the writer's claim
-/// in the caller's transaction. Returns the record ID and bytes.
+/// in `tx`, where the seal is counted. Returns the record ID and bytes.
 pub(crate) fn seal_snapshot(
+    tx: &Transaction<'_>,
     sealing: &Sealing,
     _claim: &Claim,
     batch: &[u8; 32],
     plaintext: &[u8],
 ) -> Result<([u8; 32], Vec<u8>)> {
+    count_seal(tx, sealing)?;
     let id = sealing.identity();
-    let record_id = random32();
+    let record_id = record_id();
     let header = wire::Header {
         context: id.context(),
         kind: wire::Kind::Snapshot,
@@ -256,6 +349,7 @@ impl Sealing {
             identity,
             incarnation,
             claimed: false,
+            limits: SealLimits::default(),
         })
     }
 
@@ -283,6 +377,35 @@ impl Database {
             }
             keys.sealing = Some(Sealing::begin(conn, identity)?);
             Ok(())
+        })
+    }
+
+    /// Lower this open's seal allocation and rotation point, to test what
+    /// happens at them (#301).
+    #[cfg(feature = "test-support")]
+    pub fn limit_seals(&self, allocation: u64, rotate_after: u64) -> Result<()> {
+        self.with_sealing(|_, _, keys| {
+            let sealing = keys
+                .sealing
+                .as_mut()
+                .ok_or_else(|| MattersError::Validation("this open does not seal".into()))?;
+            sealing.limits = SealLimits {
+                allocation,
+                rotate_after,
+            };
+            Ok(())
+        })
+    }
+
+    /// How many records this device has sealed under the current epoch's
+    /// key, and its allocation (#301); `None` while it does not seal.
+    pub fn seal_budget(&self) -> Result<Option<(u64, u64)>> {
+        self.with_sealing(|conn, _, keys| match keys.sealing.as_ref() {
+            Some(sealing) => Ok(Some((
+                sealed_under(conn, sealing)?,
+                sealing.limits.allocation,
+            ))),
+            None => Ok(None),
         })
     }
 
