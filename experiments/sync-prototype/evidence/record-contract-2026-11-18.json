@@ -11,7 +11,7 @@
     "experiments/sync-prototype/.gitignore": "395fc2939d3e8df2f16cd3752e9501b85a47191f283fff07ed4bc4d9875013d9",
     "experiments/sync-prototype/Cargo.lock": "d6a31bdcec9e440ed4c205bdce8d8bef47afb398dab574a8bd2cf6ad0fdaf6e7",
     "experiments/sync-prototype/Cargo.toml": "98d68b6811cecdba2529da6505137b034df81cd327814461c7dda9775ea4daa6",
-    "experiments/sync-prototype/README.md": "a90e90eb047c4b716eed245e3188b7202031933b7401f767d340133154573fbd",
+    "experiments/sync-prototype/README.md": "bd9cf6e57ea418af7d6b1e38c72427c983052b42af36e4cc15ed030be9294cfb",
     "experiments/sync-prototype/REVIEW_ATOMIC_SENDER.md": "68c5409c5aa02ab4a6972269c1d1b644b9a130f88c66c60a310a35f3394a6ae9",
     "experiments/sync-prototype/REVIEW_BIDIRECTIONAL.md": "f00c234767e1d4f2ab71704251b5a5fda4cfb4cd67e681ab71eb909f254cab7c",
     "experiments/sync-prototype/REVIEW_DURABLE_RECEIVE.md": "4edd6c6bd6ad948ae2dda7b3df76ad0a2ba2b7c59d4bb82928afd7c16042d443",
