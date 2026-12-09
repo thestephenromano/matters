@@ -85,13 +85,13 @@ Each record's key `K` is derived from the CEK and a fresh 256-bit record ID, and
 | Term | Bound | Source |
 | --- | --- | --- |
 | Record-ID collision under one CEK | `N(N−1)/2^257`, below `2^-193` at `N = 2^32` | Birthday bound |
-| Derived keys vs independent random keys | `ε_dPRF(HMAC-SHA256) + ε_PRF(HMAC-SHA256)` | Assumption, below |
+| Derived keys vs independent random keys | `ε_dPRF(HMAC-SHA384) + ε_PRF(HMAC-SHA384)` | Assumption, below |
 | Confidentiality, all records | `Σ (s_i+2)^2 / 2^129 ≤ (L+2)(S+2N) / 2^129 ≈ S / 2^113` | Single-key GCM limit, [draft-irtf-cfrg-aead-limits-13](https://datatracker.ietf.org/doc/draft-irtf-cfrg-aead-limits/) §6.2.1, with `q = 1`, applied to each one-use key and summed |
 | Offline key search on any record key | `N·o / 2^256` for work `o` | AES-256 key length |
 | Integrity, per forged ciphertext reaching `open` | `2(L+1)/2^128 ≈ 2^-111` | Single-key GCM limit, §6.2.2 |
 
 - **Confidentiality grows with volume, not record count.** At `N = 2^32` records of the 1 MiB maximum, an epoch stays near `2^-65`. Across all collections and epochs on a relay, `S / 2^113` stays below `2^-50` up to `2^63` blocks. These are the targets: `2^-64` per epoch, `2^-50` per relay lifetime.
-- **The KDF assumption.** HKDF-Extract keys HMAC with the public record ID and carries the secret CEK as its message, so it needs HMAC-SHA256 to be a dual-PRF. Backendal, Bellare, Günther and Scarlata, ["When Messages are Keys: Is HMAC a dual-PRF?"](https://eprint.iacr.org/2023/861) (CRYPTO 2023), prove this for key sets meeting their feasibility condition. That fixed 32-byte CEKs meet it is a review item for #45, not established here.
+- **The KDF assumption.** HKDF-Extract keys HMAC with the public record ID and carries the secret CEK as its message, so it needs HMAC-SHA384 to be a dual-PRF. Backendal, Bellare, Günther and Scarlata, ["When Messages are Keys: Is HMAC a dual-PRF?"](https://eprint.iacr.org/2023/861) (CRYPTO 2023), prove this for key sets meeting their feasibility condition. That fixed 32-byte CEKs meet it is a review item for #45, not established here.
 - **Verification attempts.** Records are verified against a member's ML-DSA-65 signature before they are opened (`Verified::open`), so no one without a member's signing key can make a device run GCM on a forged ciphertext. A member holds the CEK, so GCM integrity against members is moot: signatures and the authority carry it. A signed record that does not open is refused for good. No failed-decryption rate limit is needed at this layer.
 - **No catastrophic threshold.** No term depends on a counter nonce, so exceeding the budget degrades the bound linearly rather than breaking it.
 
