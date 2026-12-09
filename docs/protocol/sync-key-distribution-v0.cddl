@@ -2,8 +2,8 @@
 ; rules are additional requirements; zero signature fixtures are structural only.
 control = [genesis / membership / root-recovery / writer-start / writer-handoff / key-envelope /
   enrollment-request,
-  signature: bstr .size 3309]
-prefix = (version: 0, suite: "matters-sync-pq-v0")
+  signature: bstr .size 4627]
+prefix = (version: 0, suite: "matters-sync-cnsa2-v0")
 route = (application: id16, tenant: id16, collection: id16)
 genesis = [prefix, "genesis", route, signer: hash48,
   [root-key: sig-key, recovery-key: kem-key, generation: u64, roster, admin: hash48, epoch: u64, checkpoint: hash48 / null,
@@ -22,7 +22,7 @@ root-recovery = [prefix, "root_recovery", route, signer: hash48,
 frontier = [0*64 closing]
 closing = [device: hash48, document: id16, incarnation: id32, closing-head: hash48 / null]
 ; key-commitment = SHA-384(canonical CBOR of
-;   ["matters-sync/v0/epoch-key-commitment", "matters-sync-pq-v0", application, tenant, collection,
+;   ["matters-sync/v0/epoch-key-commitment", "matters-sync-cnsa2-v0", application, tenant, collection,
 ;    generation, epoch, content-key32])
 ; A device's first writer for a document: a root, whose sixth field is null.
 ; A writer that replaces another names its closing head: a writer-handoff.
@@ -33,7 +33,7 @@ writer-handoff = [prefix, "writer_handoff", route, signer: hash48,
    previous: id32, closing-head: hash48 / null]]
 key-envelope = [prefix, "key_envelope", route, signer: hash48,
   [manifest: hash48, epoch: u64, recipient: hash48, recipient-key-fingerprint: hash48,
-   "content-key", encapsulation: bstr .size 1153, ciphertext: bstr .size (16..77), authority: hash48]]
+   "content-key", encapsulation: bstr .size 1665, ciphertext: bstr .size (16..77), authority: hash48]]
 enrollment-request = [prefix, "enrollment_request", route, signer: hash48,
   [manifest: hash48, sig-key, kem-key, binding: hash48]]
 ; Shown or published by the admin device; not signed control records.
@@ -42,8 +42,8 @@ invitation-offer = [prefix, "invitation_offer", route, root: hash48, manifest: h
 key-plaintext = [epoch: u64, key: bstr .size 32, "whole-collection"]
 roster = [1*16 member]
 member = [device: hash48, sig-key, kem-key, role: 0 / 1]
-sig-key = bstr .size 1952
-kem-key = bstr .size 1249
+sig-key = bstr .size 2592
+kem-key = bstr .size 1665
 hash48 = bstr .size 48
 id16 = bstr .size 16
 id32 = bstr .size 32

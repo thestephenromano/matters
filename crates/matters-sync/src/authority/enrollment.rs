@@ -11,7 +11,7 @@
 //! tag        = HMAC-SHA384(key("matters-sync/v0/invitation-offer"), offer's first eight items)
 //! binding    = HMAC-SHA384(key("matters-sync/v0/enrollment"),
 //!                          CBOR(["matters-sync/v0/enrollment", suite, app16, tenant16, collection16,
-//!                                root48, manifest48, device48, signing_key1952, kem_key1249]))
+//!                                root48, manifest48, device48, signing_key2592, kem_key1665]))
 //! ```
 //!
 //! An admin device shows the invitation as a QR code, or shows its code and

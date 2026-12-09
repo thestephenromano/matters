@@ -1,5 +1,5 @@
 //! Device sessions (docs/SYNC_SERVICE_CONTRACT.md "Device sessions"): a
-//! device answers a single-use challenge with its enrolled ML-DSA-65 key
+//! device answers a single-use challenge with its enrolled ML-DSA-87 key
 //! and gets a short-lived bearer token scoped to one route and device.
 //! Membership is checked again on every authenticated request, so a
 //! device's sessions end with the transition that removes it.

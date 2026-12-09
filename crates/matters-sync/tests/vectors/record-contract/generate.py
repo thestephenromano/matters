@@ -21,8 +21,8 @@ if importlib.metadata.version("cbor2") != "5.9.0":
 if importlib.metadata.version("cryptography") != "50.0.0":
     raise SystemExit("oracle requires cryptography 50.0.0")
 enc = lambda value: cbor2.dumps(value, canonical=True)
-SUITE = "matters-sync-pq-v0"
-SIGNATURE = bytes(3309)
+SUITE = "matters-sync-cnsa2-v0"
+SIGNATURE = bytes(4627)
 CEK = bytes(range(32))
 
 
@@ -39,11 +39,11 @@ def base(h, ciphertext):
 def vector(name, h, plain):
     aad = enc(h)
     info = enc(["matters-sync/v0/record-key", h])
-    mac = hmac.HMAC(h[11], hashes.SHA256())
+    mac = hmac.HMAC(h[11], hashes.SHA384())
     mac.update(CEK)
     prk = mac.finalize()
-    key = HKDFExpand(algorithm=hashes.SHA256(), length=32, info=info).derive(prk)
-    if key != HKDF(algorithm=hashes.SHA256(), length=32, salt=h[11], info=info).derive(CEK):
+    key = HKDFExpand(algorithm=hashes.SHA384(), length=32, info=info).derive(prk)
+    if key != HKDF(algorithm=hashes.SHA384(), length=32, salt=h[11], info=info).derive(CEK):
         raise SystemExit("independent HKDF derivations disagree")
     cipher = AESGCM(key).encrypt(bytes(12), plain, aad)
     b = base(h, cipher)
@@ -137,7 +137,7 @@ for outer, inner in [(3, 2), (4, 3), (5, 4)]:
 
 max_h = header("snapshot", 2**64-1, bytes([10])*48)
 max_wire = enc([base(max_h, bytes(1048592)), SIGNATURE])
-result = dict(schema="matters-sync-pq-v0/content-record/2026-11-18",
+result = dict(schema="matters-sync-cnsa2-v0/content-record/2026-12-09",
               provenance={"cbor2": "5.9.0", "cryptography": "50.0.0", "signature": "all-zero structural placeholder; never an authenticated vector"},
               max_wire_bytes=len(max_wire), max_overhead_bytes=len(max_wire)-1048592,
               max_wire_sha256=hashlib.sha256(max_wire).hexdigest(),

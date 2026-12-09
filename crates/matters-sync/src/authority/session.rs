@@ -1,13 +1,13 @@
 //! A relay session's proof of possession (docs/SYNC_SERVICE_CONTRACT.md
 //! "Device sessions"): the device signs the relay's one-time challenge with
-//! its enrolled ML-DSA-65 key.
+//! its enrolled ML-DSA-87 key.
 //!
 //! ```text
 //! signed = CBOR(["matters-sync/v0/relay-session", app16, tenant16, collection16, device48, challenge32])
 //! signature context = ASCII("matters-sync/v0/relay-session")
 //! ```
 
-use libcrux_ml_dsa::ml_dsa_65;
+use libcrux_ml_dsa::ml_dsa_87;
 use minicbor::Encoder;
 
 use super::{DeviceKeys, Error, Hash, Result, Route};
@@ -38,7 +38,7 @@ pub fn sign_session(
     signing_randomness: [u8; 32],
 ) -> Result<[u8; SIGNATURE_BYTES]> {
     let bytes = session_bytes(route, &device.id(), challenge)?;
-    let signature = ml_dsa_65::sign(
+    let signature = ml_dsa_87::sign(
         &device.signing_key().0,
         &bytes,
         SESSION_LABEL.as_bytes(),
@@ -59,7 +59,7 @@ pub fn sign_root_session(
     signing_randomness: [u8; 32],
 ) -> Result<[u8; SIGNATURE_BYTES]> {
     let bytes = session_bytes(route, &keys.root_id()?, challenge)?;
-    let signature = ml_dsa_65::sign(
+    let signature = ml_dsa_87::sign(
         &keys.signing_key().0,
         &bytes,
         SESSION_LABEL.as_bytes(),
@@ -79,11 +79,11 @@ pub fn verify_session(
     signature: &[u8; SIGNATURE_BYTES],
 ) -> Result<()> {
     let bytes = session_bytes(route, device, challenge)?;
-    ml_dsa_65::verify(
+    ml_dsa_87::verify(
         &key.0,
         &bytes,
         SESSION_LABEL.as_bytes(),
-        &ml_dsa_65::MLDSA65Signature::new(*signature),
+        &ml_dsa_87::MLDSA87Signature::new(*signature),
     )
     .map_err(|_| Error::Signature)
 }

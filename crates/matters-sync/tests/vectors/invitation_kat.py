@@ -45,7 +45,7 @@ def hkdf_sha384(salt, ikm, info, length):
     return out[:length]
 
 
-SUITE = "matters-sync-pq-v0"
+SUITE = "matters-sync-cnsa2-v0"
 APP, TENANT, COLLECTION = bytes([1]) * 16, bytes([2]) * 16, bytes([3]) * 16
 SECRET = bytes(range(16))
 ROOT, MANIFEST = bytes([0x11]) * 48, bytes([0x22]) * 48

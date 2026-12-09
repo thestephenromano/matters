@@ -2,10 +2,10 @@
 //! suite (ADR 0002, docs/SYNC_RECORD_CONTRACT.md "Cryptographic transcript"):
 //!
 //! ```text
-//! PRK  = HKDF-Extract-SHA256(salt = record_id, IKM = CEK)
-//! K    = HKDF-Expand-SHA256(PRK, CBOR(["matters-sync/v0/record-key", H]), 32)
+//! PRK  = HKDF-Extract-SHA384(salt = record_id, IKM = CEK)
+//! K    = HKDF-Expand-SHA384(PRK, CBOR(["matters-sync/v0/record-key", H]), 32)
 //! body = AES-256-GCM.Seal(K, nonce = 12 zero bytes, plaintext, AAD = H)
-//! sig  = ML-DSA-65.Sign(author, B, context "matters-sync/v0/<kind>")
+//! sig  = ML-DSA-87.Sign(author, B, context "matters-sync/v0/<kind>")
 //! ```
 //!
 //! Each record ID derives its own key, used for exactly one sealing; the
@@ -16,15 +16,15 @@
 
 use hpke_rs_crypto::types::{AeadAlgorithm, TwoStageKdfAlgorithm};
 use hpke_rs_crypto::HpkeCrypto;
-use libcrux_ml_dsa::ml_dsa_65;
+use libcrux_ml_dsa::ml_dsa_87;
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::wire::{self, Header, ParsedRecord, MAX_PLAINTEXT_BYTES};
 
 type Provider = hpke_rs_libcrux::HpkeLibcrux<hpke_rs_libcrux::HpkeLibcruxPrng>;
 
-/// Bytes of an ML-DSA-65 verification key.
-pub const VERIFICATION_KEY_BYTES: usize = 1952;
+/// Bytes of an ML-DSA-87 verification key.
+pub const VERIFICATION_KEY_BYTES: usize = 2592;
 
 /// Why a record was refused. No variant carries key or plaintext material.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -64,14 +64,14 @@ impl std::fmt::Debug for ContentKey {
     }
 }
 
-/// A device's ML-DSA-65 signing key. Never printed; zeroed when dropped.
+/// A device's ML-DSA-87 signing key. Never printed; zeroed when dropped.
 ///
 /// libcrux's key type has no `Drop` of its own, so this wrapper zeroes its
 /// bytes. What it cannot reach: libcrux copies the key and the expanded
 /// secret polynomials into stack temporaries while it generates and signs,
 /// and does not zero them; and the 32-byte seed passed to
 /// [`generate_signing_key`] by value is a copy the caller must wipe.
-pub struct SigningKey(pub(crate) ml_dsa_65::MLDSA65SigningKey);
+pub struct SigningKey(pub(crate) ml_dsa_87::MLDSA87SigningKey);
 
 impl Drop for SigningKey {
     fn drop(&mut self) {
@@ -85,13 +85,13 @@ impl std::fmt::Debug for SigningKey {
     }
 }
 
-/// A device's ML-DSA-65 verification key, as the membership roster lists it.
+/// A device's ML-DSA-87 verification key, as the membership roster lists it.
 #[derive(Clone)]
-pub struct VerificationKey(pub(crate) ml_dsa_65::MLDSA65VerificationKey);
+pub struct VerificationKey(pub(crate) ml_dsa_87::MLDSA87VerificationKey);
 
 impl VerificationKey {
     pub fn from_bytes(bytes: [u8; VERIFICATION_KEY_BYTES]) -> Self {
-        Self(ml_dsa_65::MLDSA65VerificationKey::new(bytes))
+        Self(ml_dsa_87::MLDSA87VerificationKey::new(bytes))
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -110,7 +110,7 @@ impl std::fmt::Debug for VerificationKey {
 /// in by value: the caller's copy is its own to wipe.
 pub fn generate_signing_key(seed: [u8; 32]) -> (SigningKey, VerificationKey) {
     let mut seed = Zeroizing::new(seed);
-    let pair = ml_dsa_65::generate_key_pair(*seed);
+    let pair = ml_dsa_87::generate_key_pair(*seed);
     seed.zeroize();
     (
         SigningKey(pair.signing_key),
@@ -122,10 +122,10 @@ pub fn generate_signing_key(seed: [u8; 32]) -> (SigningKey, VerificationKey) {
 /// HKDF pseudorandom key are zeroed when dropped.
 fn record_key(record_id: &[u8; 32], cek: &ContentKey, info: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let prk = Zeroizing::new(
-        Provider::kdf_extract(TwoStageKdfAlgorithm::HkdfSha256, record_id, &cek.0)
+        Provider::kdf_extract(TwoStageKdfAlgorithm::HkdfSha384, record_id, &cek.0)
             .map_err(|_| Error::Crypto)?,
     );
-    Provider::kdf_expand(TwoStageKdfAlgorithm::HkdfSha256, &prk, info, 32)
+    Provider::kdf_expand(TwoStageKdfAlgorithm::HkdfSha384, &prk, info, 32)
         .map(Zeroizing::new)
         .map_err(|_| Error::Crypto)
 }
@@ -154,7 +154,7 @@ pub fn seal(
     )
     .map_err(|_| Error::Crypto)?;
     let signed = wire::signing_bytes(header, &ciphertext)?;
-    let signature = ml_dsa_65::sign(
+    let signature = ml_dsa_87::sign(
         &author.0,
         &signed,
         header.kind.signature_context(),
@@ -171,8 +171,8 @@ pub struct Verified<'a>(ParsedRecord<'a>);
 /// Verify `record` as signed by `author`, whose key the caller takes from
 /// authenticated membership, never from the record itself.
 pub fn verify<'a>(record: ParsedRecord<'a>, author: &VerificationKey) -> Result<Verified<'a>> {
-    let signature = ml_dsa_65::MLDSA65Signature::new(*record.signature);
-    ml_dsa_65::verify(
+    let signature = ml_dsa_87::MLDSA87Signature::new(*record.signature);
+    ml_dsa_87::verify(
         &author.0,
         record.signed_bytes,
         record.header.kind.signature_context(),

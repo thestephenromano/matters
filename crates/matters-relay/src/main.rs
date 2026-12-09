@@ -142,7 +142,7 @@ async fn main() -> ExitCode {
                 return fail("cannot read the root key or genesis");
             };
             let Ok(key) = <[u8; VERIFICATION_KEY_BYTES]>::try_from(key.as_slice()) else {
-                return fail("the root key must be a raw ML-DSA-65 verification key");
+                return fail("the root key must be a raw ML-DSA-87 verification key");
             };
             match relay
                 .provision(&r, &VerificationKey::from_bytes(key), &genesis)

@@ -19,10 +19,10 @@ Use RFC 8949 §4.2.1 core deterministic CBOR: definite-length arrays/strings, sh
 The wire item is `[B, signature]`, with:
 
 ```text
-B = [0, "matters-sync-pq-v0", kind,
+B = [0, "matters-sync-cnsa2-v0", kind,
      application_id, tenant_id, collection_id, signer_id,
      [H, ciphertext, author_id]]
-H = [0, "matters-sync-pq-v0", application_id, tenant_id, collection_id,
+H = [0, "matters-sync-cnsa2-v0", application_id, tenant_id, collection_id,
      document_id, kind, epoch, manifest_hash, author_id,
      incarnation_id, record_id, logical_batch_id, previous_record_hash]
 ```
@@ -36,7 +36,7 @@ H = [0, "matters-sync-pq-v0", application_id, tenant_id, collection_id,
 | `signer_id`, `author_id` | Identical 48-byte device IDs obtained from the verified membership roster. The roster binds both signing and recipient keys. The codec does not derive a device ID or accept an embedded verification key. Exact roster/key-fingerprint derivation remains a lifecycle-schema gate. |
 | `incarnation_id`, `record_id`, `logical_batch_id` | 32 bytes each. Incarnation is authenticated by writer admission; record ID is fresh OS entropy per seal; batch ID is stable across permitted resealing. They are distinct namespaces. |
 | `ciphertext` | AES-256-GCM ciphertext followed by its full 16-byte tag; 16 through 1,048,592 bytes. Zero-length plaintext is structurally possible; domain validation may reject an empty update. |
-| `signature` | Exactly 3,309 bytes, the ML-DSA-65 signature encoding. Length alone establishes no validity. |
+| `signature` | Exactly 4,627 bytes, the ML-DSA-87 signature encoding. Length alone establishes no validity. |
 
 B and H must agree on version, suite, kind, application, tenant, collection and signer/author; the body's author must also agree. The expected local route includes document ID. A different document cannot be selected by an untrusted header. The adapter checks these equalities before returning a parsed value. It validates shortest encodings field by field, without a second payload-sized re-encoding allocation. It never exposes a fallible normalized replacement for the signed bytes: signature input is the exact original B slice, and AEAD AAD is the exact original H slice after canonical validation.
 
@@ -44,21 +44,21 @@ An incarnation's record chain is scoped to `(application, tenant, collection, do
 
 ## Cryptographic transcript
 
-Sign canonical B with the existing pure ML-DSA-65 API, context exactly ASCII `matters-sync/v0/data` or `matters-sync/v0/snapshot`. These are distinct domains. Use fresh signing randomness in actual sealing; fixed test seeds/randomness are public fixture material only. Verify using the author key selected by authenticated membership, not a key carried alongside the record. [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)
+Sign canonical B with the existing pure ML-DSA-87 API, context exactly ASCII `matters-sync/v0/data` or `matters-sync/v0/snapshot`. These are distinct domains. Use fresh signing randomness in actual sealing; fixed test seeds/randomness are public fixture material only. Verify using the author key selected by authenticated membership, not a key carried alongside the record. [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)
 
 Content encryption keeps ADR 0002's construction:
 
 ```text
-PRK = HKDF-Extract-SHA256(salt = record_id, IKM = CEK)
+PRK = HKDF-Extract-SHA384(salt = record_id, IKM = CEK)
 info = CBOR(["matters-sync/v0/record-key", H])
-K = HKDF-Expand-SHA256(PRK, info, 32)
+K = HKDF-Expand-SHA384(PRK, info, 32)
 nonce = 000000000000000000000000   # 12 zero bytes
 ciphertext = AES-256-GCM.Seal(K, nonce, plaintext, AAD = CBOR(H))
 ```
 
 CEK is 32 OS-random bytes distributed under the approved post-quantum recipient-envelope scheme. One derived key is used for exactly one sealing invocation. All header fields, including the application, manifest, record kind and predecessor, influence both the KDF transcript and AAD. The receiver builds KDF info from the validated original H slice; the sender encodes a newly constructed Header. Both paths must match the same independent golden bytes. The signature additionally covers ciphertext and repeated clear context. The fixtures cross-check KDF and AES output with a different library stack; they do not establish independent interoperability of the selected hybrid HPKE suite or safety of the complete lifecycle. [HKDF](https://www.rfc-editor.org/rfc/rfc5869.html), [GCM](https://csrc.nist.gov/pubs/sp/800/38/d/final)
 
-The selected HPKE suite remains Base mode, MLKEM768-P256 / HKDF-SHA256 / AES-256-GCM from [draft-ietf-hpke-pq-05](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq-05). The [key-distribution experiment](SYNC_KEY_DISTRIBUTION.md) defines the bounded key-envelope slice; complete enrollment and recovery bytes remain separate gates. No classical-only fallback is permitted.
+The selected HPKE suite remains Base mode, MLKEM1024-P384 / HKDF-SHA384 / AES-256-GCM from [draft-ietf-hpke-pq-05](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq-05). The [key-distribution experiment](SYNC_KEY_DISTRIBUTION.md) defines the bounded key-envelope slice; complete enrollment and recovery bytes remain separate gates. No classical-only fallback is permitted.
 
 ## Local sealing state machine and budgets
 
@@ -85,13 +85,13 @@ Each record's key `K` is derived from the CEK and a fresh 256-bit record ID, and
 | Term | Bound | Source |
 | --- | --- | --- |
 | Record-ID collision under one CEK | `N(N−1)/2^257`, below `2^-193` at `N = 2^32` | Birthday bound |
-| Derived keys vs independent random keys | `ε_dPRF(HMAC-SHA256) + ε_PRF(HMAC-SHA256)` | Assumption, below |
+| Derived keys vs independent random keys | `ε_dPRF(HMAC-SHA384) + ε_PRF(HMAC-SHA384)` | Assumption, below |
 | Confidentiality, all records | `Σ (s_i+2)^2 / 2^129 ≤ (L+2)(S+2N) / 2^129 ≈ S / 2^113` | Single-key GCM limit, [draft-irtf-cfrg-aead-limits-13](https://datatracker.ietf.org/doc/draft-irtf-cfrg-aead-limits/) §6.2.1, with `q = 1`, applied to each one-use key and summed |
 | Offline key search on any record key | `N·o / 2^256` for work `o` | AES-256 key length |
 | Integrity, per forged ciphertext reaching `open` | `2(L+1)/2^128 ≈ 2^-111` | Single-key GCM limit, §6.2.2 |
 
 - **Confidentiality grows with volume, not record count.** At `N = 2^32` records of the 1 MiB maximum, an epoch stays near `2^-65`. Across all collections and epochs on a relay, `S / 2^113` stays below `2^-50` up to `2^63` blocks. These are the targets: `2^-64` per epoch, `2^-50` per relay lifetime.
-- **The KDF assumption.** HKDF-Extract keys HMAC with the public record ID and carries the secret CEK as its message, so it needs HMAC-SHA256 to be a dual-PRF. Backendal, Bellare, Günther and Scarlata, ["When Messages are Keys: Is HMAC a dual-PRF?"](https://eprint.iacr.org/2023/861) (CRYPTO 2023), prove this for key sets meeting their feasibility condition. That fixed 32-byte CEKs meet it is a review item for #45, not established here.
+- **The KDF assumption.** HKDF-Extract keys HMAC with the public record ID and carries the secret CEK as its message, so it needs HMAC-SHA384 to be a dual-PRF. Backendal, Bellare, Günther and Scarlata, ["When Messages are Keys: Is HMAC a dual-PRF?"](https://eprint.iacr.org/2023/861) (CRYPTO 2023), prove this for key sets meeting their feasibility condition. That fixed 32-byte CEKs meet it is a review item for #45, not established here.
 - **Verification attempts.** Records are verified against a member's ML-DSA-65 signature before they are opened (`Verified::open`), so no one without a member's signing key can make a device run GCM on a forged ciphertext. A member holds the CEK, so GCM integrity against members is moot: signatures and the authority carry it. A signed record that does not open is refused for good. No failed-decryption rate limit is needed at this layer.
 - **No catastrophic threshold.** No term depends on a counter nonce, so exceeding the budget degrades the bound linearly rather than breaking it.
 

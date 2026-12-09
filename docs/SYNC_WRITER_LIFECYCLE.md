@@ -11,10 +11,10 @@ A fresh writer needs a new engine actor and incarnation. Retiring its predecesso
 The new message kind `writer_handoff` has its own authenticated kind/signature context. Existing `writer_start` bytes remain unchanged. The exact canonical body is:
 
 ```text
-B = [0, "matters-sync-pq-v0", "writer_handoff", app16, tenant16, collection16,
+B = [0, "matters-sync-cnsa2-v0", "writer_handoff", app16, tenant16, collection16,
      device48, [manifest48, document16, device48, new_incarnation32,
                 new_actor_u64, previous_incarnation32, closing_head48_or_null]]
-record = [B, signature3309]
+record = [B, signature4627]
 signature context = ASCII("matters-sync/v0/writer_handoff")
 ```
 
@@ -52,7 +52,7 @@ Both stores increment their experimental format markers and refuse older markers
 
 ## Bounds and assurance
 
-Retain at most 32 control deliveries, each at most 64 KiB, in addition to the existing 32-content-record inbox budget. Authority retains at most 16 admitted incarnations as in the earlier experiment. These are fixture capacities; exhaustion refuses new work while reopen, retained-byte delivery, exact retries and inspection remain possible. Outbox identity/announcement history has no lifetime open cap; production retention and disk-budget policies remain open.
+Retain at most 32 control deliveries, each at most 96 KiB, in addition to the existing 32-content-record inbox budget. Authority retains at most 16 admitted incarnations as in the earlier experiment. These are fixture capacities; exhaustion refuses new work while reopen, retained-byte delivery, exact retries and inspection remain possible. Outbox identity/announcement history has no lifetime open cap; production retention and disk-budget policies remain open.
 
 Independent Python CBOR/SHA-384 fixtures include populated and null closing heads; existing vectors are preserved. Tests cover real outbox reopen and old/new content delivery, reversed control delivery, missing closing history, empty intermediate writers, competing replacements, forged/changed closing heads, retained pre-fork state, consistent-backup clones, transaction rejection and exact-byte retries. Six additional child-process exits cover before/after sender writer commit, control receipt and admission/application commit. Boundary tests cover full-width actor IDs, capacity, legacy admission rejection and mode changes. The active evidence records executed checks and targeted guard-removal witnesses.
 

@@ -14,8 +14,8 @@ if importlib.metadata.version("cbor2") != "5.9.0":
     raise SystemExit("oracle requires cbor2 5.9.0")
 encode = lambda x: cbor2.dumps(x, canonical=True)
 digest = lambda x: hashlib.sha384(x).digest()
-SUITE = "matters-sync-pq-v0"
-KEM = "MLKEM768-P256/draft-ietf-hpke-pq-05"
+SUITE = "matters-sync-cnsa2-v0"
+KEM = "MLKEM1024-P384/draft-ietf-hpke-pq-05"
 route = [bytes([i])*16 for i in [1,2,3]]
 fp = lambda alg,key: digest(encode([alg,key]))
 # Epoch content-key commitment carried in genesis/membership bodies.
@@ -24,19 +24,19 @@ key0, key1 = bytes([14])*32, bytes([15])*32
 
 
 def member(i, admin=False):
-    sig=bytes([30+i])*1952
-    kem=bytes([60+i])*1249
-    device=digest(encode(["matters-sync/v0/device",fp("ML-DSA-65",sig),fp(KEM,kem)]))
+    sig=bytes([30+i])*2592
+    kem=bytes([60+i])*1665
+    device=digest(encode(["matters-sync/v0/device",fp("ML-DSA-87",sig),fp(KEM,kem)]))
     return [device,sig,kem,int(admin)]
 
 
 def signed(kind,signer,body):
-    return [[0,SUITE,kind,*route,signer,body],bytes(3309)]
+    return [[0,SUITE,kind,*route,signer,body],bytes(4627)]
 
 
-root=bytes([11])*1952
-recovery=bytes([12])*1249
-root_id=fp("ML-DSA-65",root)
+root=bytes([11])*2592
+recovery=bytes([12])*1665
+root_id=fp("ML-DSA-87",root)
 a,b=member(0,True),member(1)
 roster=sorted([a,b],key=lambda x:x[0])
 genesis=signed("genesis",root_id,[root,recovery,0,roster,a[0],0,None,commit(0,0,key0)])
@@ -45,7 +45,7 @@ membership=signed("membership",a[0],[0,1,manifest,roster,a[0],1,recovery,[],comm
 writer=signed("writer_start",a[0],[manifest,bytes([4])*16,a[0],bytes([7])*32,71,None])
 handoff=signed("writer_handoff",a[0],[manifest,bytes([4])*16,a[0],bytes([8])*32,73,bytes([7])*32,bytes([9])*48])
 empty_handoff=signed("writer_handoff",a[0],[manifest,bytes([4])*16,a[0],bytes([8])*32,73,bytes([7])*32,None])
-envelope=signed("key_envelope",a[0],[manifest,0,b[0],fp(KEM,b[2]),"content-key",bytes([13])*1153,bytes(69),a[0]])
+envelope=signed("key_envelope",a[0],[manifest,0,b[0],fp(KEM,b[2]),"content-key",bytes([13])*1665,bytes(69),a[0]])
 aad=[*envelope[0][:7],[manifest,0,b[0],fp(KEM,b[2]),"content-key",a[0]]]
 info=[SUITE,*route,"content-key",fp(KEM,b[2])]
 vectors=[dict(kind=v[0][2],wire_hex=encode(v).hex(),signed_hex=encode(v[0]).hex(),hash_hex=digest(encode(v)).hex()) for v in [genesis,membership,writer,envelope,handoff,empty_handoff]]
