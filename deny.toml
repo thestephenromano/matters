@@ -6,6 +6,9 @@
 all-features = true
 
 [advisories]
+# A yanked release requires a reviewed, version-specific exception (#299).
+# A yank is a triage signal, not necessarily a security advisory.
+yanked = "deny"
 # Every RustSec advisory that affects a dependency fails the check. An
 # exception goes in `ignore` with the advisory id, a reason, and when it can
 # be removed.
