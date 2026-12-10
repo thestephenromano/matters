@@ -19,3 +19,7 @@ The [2026-11-29 manifest](sync-dependencies-2026-11-29.json) records the Loro cr
 ## Prototype execution
 
 After approval, the [standalone evaluation harness](../../experiments/sync-prototype/README.md) built the chosen Loro and cryptographic candidates and exercised focused convergence, SQLite recovery and provider tests. The [original execution record](sync-prototype-2026-11-18.json) preserves its original source/lockfile provenance. The [refreshed persistence measurements](../../experiments/sync-prototype/evidence/review-2026-11-18.json) contain three same-host comparisons at revision `49e969c` against the unmodified Matters core on `betelgeuse` (1,000 tasks, i9-10920X, NVMe/Btrfs). Neither artifact measures the encrypted-record codec or later heads. Its workload and limits are explicit; it does not replace the larger ADR acceptance plan or independent security review.
+
+## FIPS 203 and FIPS 204 errata
+
+The [2026-12-09 errata record](fips-203-204-errata-2026-12-09.md) sets every potential update NIST lists for FIPS 203 and FIPS 204 against libcrux-ml-kem and libcrux-ml-dsa 0.0.11, with the SHA-256 of each NIST spreadsheet as retrieved (#300). All are editorial except the minimum signing-loop limit in FIPS 204 Table 3, which rose from 814 to 821. libcrux-ml-dsa caps the loop at 814. The record states that deviation, bounds it at about 2^-347 per ML-DSA-87 signature, and gives its disposition.
