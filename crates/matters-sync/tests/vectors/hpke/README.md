@@ -13,4 +13,4 @@ The cases use Matters' own key-envelope info (136 bytes), AAD (352 bytes) and ke
 
 Encapsulation is randomised, so regenerating changes the ciphertexts; the checks, not byte equality, are what CI enforces. Without Go installed, `docker run --rm -v "$PWD/..:/v" -w /v/hpke golang:1.27.5 go run oracle.go check` runs the oracle from this directory.
 
-What this does not cover, for #300 still: the FIPS 203 and 204 errata disposition, and runs on every supported target and provider path (portable and optimized).
+CI's `crypto-paths` job runs these checks, with every other matters-sync vector test, on x86_64 and aarch64, each with libcrux's SIMD backend and portable-only (#300). What this does not cover, for #300 still: the FIPS 203 and 204 errata disposition.

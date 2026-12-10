@@ -14,3 +14,5 @@ The protocol's known answers come from oracles that share no code with `matters-
 Without `--check`, `generate.py` rewrites its `golden.json`: regeneration is explicit, and the CI job refuses any drift between a generator and its output.
 
 The record-contract and key-distribution oracles began in the sync prototype (`experiments/sync-prototype/tests/vectors/`). The prototype keeps its own copies, frozen at the suite it evaluated, and production's evolve here (#307).
+
+**On every path.** CI's `crypto-paths` job runs all of these, through `cargo test -p matters-sync`, on x86_64 and aarch64, each built with libcrux's SIMD backend (AVX2 or NEON, chosen at run time) and portable-only (`LIBCRUX_DISABLE_SIMD256` or `LIBCRUX_DISABLE_SIMD128`, in its own target directory). `src/backend_equivalence.rs` also compares each optimised ML-KEM-1024 and ML-DSA-87 backend with the portable one byte for byte, and fails if the backend the job requires (`MATTERS_REQUIRE_BACKEND`) was not compared.
