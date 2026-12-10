@@ -1,0 +1,29 @@
+Unable to find image 'golang:1.27.5' locally
+1.27.5: Pulling from library/golang
+f0be6780dc18: Pulling fs layer
+4f4fb700ef54: Pulling fs layer
+299a8534f335: Pulling fs layer
+690722e8f1df: Pulling fs layer
+52d38569f8ea: Pulling fs layer
+c2acb1a7e244: Pulling fs layer
+133e21d3e00f: Pulling fs layer
+4f4fb700ef54: Already exists
+52d38569f8ea: Download complete
+f0be6780dc18: Download complete
+690722e8f1df: Download complete
+299a8534f335: Download complete
+aca0871365d7: Download complete
+cd629ccfb32b: Download complete
+c2acb1a7e244: Download complete
+133e21d3e00f: Download complete
+133e21d3e00f: Pull complete
+f0be6780dc18: Pull complete
+c2acb1a7e244: Pull complete
+299a8534f335: Pull complete
+52d38569f8ea: Pull complete
+690722e8f1df: Pull complete
+4f4fb700ef54: Pull complete
+Digest: sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4
+Status: Downloaded newer image for golang:1.27.5
+go-sealed.json: 2 recipients, 3 cases, each refused 6 ways; 0 failures
+rust-sealed.json: 2 recipients, 3 cases, each refused 6 ways; 0 failures

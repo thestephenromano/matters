@@ -1,0 +1,11 @@
+libcrux-ml-dsa v0.0.11
+├── libcrux-ml-dsa feature "mldsa87"
+│   └── matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync)
+│       ├── matters-sync feature "default" (command-line)
+│       │   [dev-dependencies]
+│       │   └── matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync) (*)
+│       └── matters-sync feature "fuzzing"
+│           [dev-dependencies]
+│           └── matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync) (*)
+└── libcrux-ml-dsa feature "std"
+    └── matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync) (*)
