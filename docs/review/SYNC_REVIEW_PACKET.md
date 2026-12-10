@@ -30,7 +30,7 @@ To reproduce every gate, run `ci/check.sh`. The PostgreSQL-backed parts are in `
 ## 2. Questions for the reviewer
 
 **Protocol composition**
-1. Does the record transcript bind everything a receiver relies on? Header fields, kind, epoch, manifest, author, incarnation and predecessor are each signed with ML-DSA-65 and authenticated by AES-256-GCM, under a per-record HKDF key.
+1. Does the record transcript bind everything a receiver relies on? Header fields, kind, epoch, manifest, author, incarnation and predecessor are each signed with ML-DSA-87 and authenticated by AES-256-GCM, under a per-record HKDF key.
 2. Does the derivation of a fresh record ID and key per seal rule out key and nonce reuse? Consider crashes, copied databases, restores from backup and concurrent handles.
 3. Are the signature contexts (`matters-sync/v0/<kind>`) and HKDF labels separated enough across every object type?
 
@@ -91,7 +91,7 @@ Before real users' data reaches a hosted pilot:
 ## 6. Claims, bounded by evidence (draft)
 
 Claims that may be made once the checklist passes, each with its evidence:
-- **Encryption.** Tasks are encrypted and signed on the device with ML-KEM-768 hybrid key distribution, ML-DSA-65 signatures and AES-256-GCM (ADR 0002; the record contract's independent vectors).
+- **Encryption.** Tasks are encrypted and signed on the device with ML-KEM-1024/P-384 hybrid key distribution, ML-DSA-87 signatures and AES-256-GCM (ADR 0002; the record contract's independent vectors).
 - **What the relay holds.** It stores only ciphertext and signed public material (the service contract; the relay's parsing code).
 - **Convergence.** Devices converge on recorded adversarial schedules with no lost acknowledged edits (convergence tests, 8 schedules per change and 48 weekly).
 - **Review.** "Independently reviewed by <reviewer> at <revision>", once that is true.
