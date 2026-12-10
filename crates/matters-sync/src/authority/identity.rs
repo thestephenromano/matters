@@ -202,3 +202,166 @@ impl PartialEq for Member {
 }
 
 impl Eq for Member {}
+
+/// Interoperability of the envelope suite with an independent HPKE
+/// implementation, Go's standard `crypto/hpke` (#300): the vectors and the
+/// Go oracle are in `tests/vectors/hpke/`. These tests use this crate's own
+/// configuration ([`hpke`]) and key derivation ([`generate_kem_key`]).
+#[cfg(test)]
+mod interop {
+    use super::*;
+    use hpke_rs::HpkePublicKey;
+    use serde_json::{json, Value};
+
+    const GO_SEALED: &str = include_str!("../../tests/vectors/hpke/go-sealed.json");
+
+    fn unhex(v: &Value) -> Vec<u8> {
+        let s = v.as_str().unwrap_or_default();
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn recipient(vectors: &Value, i: usize) -> (KemPrivateKey, KemPublicKey) {
+        let ikm: [u8; 32] = unhex(&vectors["recipients"][i]["ikm_hex"])
+            .try_into()
+            .unwrap();
+        generate_kem_key(ikm).unwrap()
+    }
+
+    fn open(k: &KemPrivateKey, enc: &[u8], info: &[u8], aad: &[u8], ct: &[u8]) -> bool {
+        hpke()
+            .unwrap()
+            .open(enc, k.hpke(), info, aad, ct, None, None, None)
+            .is_ok()
+    }
+
+    fn flipped(bytes: &[u8], at: usize) -> Vec<u8> {
+        let mut out = bytes.to_vec();
+        out[at] ^= 1;
+        out
+    }
+
+    /// Open every case of `vectors` with this crate's suite, and refuse
+    /// each one tampered with the same six ways the Go oracle tries.
+    fn opens_and_refuses(vectors: &Value) {
+        assert_eq!(
+            (&vectors["kem_id"], &vectors["kdf_id"], &vectors["aead_id"]),
+            (&json!(0x0051), &json!(0x0002), &json!(0x0002)),
+            "MLKEM1024-P384, HKDF-SHA384, AES-256-GCM"
+        );
+        let other = generate_kem_key([99; 32]).unwrap().0;
+        for c in vectors["cases"].as_array().unwrap() {
+            let (k, _) = recipient(vectors, c["recipient"].as_u64().unwrap() as usize);
+            let (enc, info, aad, ct) = (
+                unhex(&c["enc_hex"]),
+                unhex(&c["info_hex"]),
+                unhex(&c["aad_hex"]),
+                unhex(&c["ciphertext_hex"]),
+            );
+            let name = c["name"].as_str().unwrap();
+            let opened = hpke()
+                .unwrap()
+                .open(&enc, k.hpke(), &info, &aad, &ct, None, None, None)
+                .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert_eq!(opened, unhex(&c["plaintext_hex"]), "{name}");
+            let more = |b: &[u8]| [b, b"x"].concat();
+            for (how, refused) in [
+                (
+                    "flipped enc",
+                    !open(&k, &flipped(&enc, enc.len() - 1), &info, &aad, &ct),
+                ),
+                (
+                    "flipped ciphertext",
+                    !open(&k, &enc, &info, &aad, &flipped(&ct, 0)),
+                ),
+                (
+                    "flipped tag",
+                    !open(&k, &enc, &info, &aad, &flipped(&ct, ct.len() - 1)),
+                ),
+                ("other info", !open(&k, &enc, &more(&info), &aad, &ct)),
+                ("other aad", !open(&k, &enc, &info, &more(&aad), &ct)),
+                ("other recipient", !open(&other, &enc, &info, &aad, &ct)),
+            ] {
+                assert!(refused, "{name}: {how} opened");
+            }
+        }
+    }
+
+    #[test]
+    fn go_derives_the_same_keys_and_its_ciphertexts_open_here() {
+        let go: Value = serde_json::from_str(GO_SEALED).unwrap();
+        assert!(go["oracle"].as_str().unwrap().contains("crypto/hpke"));
+        for (i, r) in go["recipients"].as_array().unwrap().iter().enumerate() {
+            let (_, public) = recipient(&go, i);
+            assert_eq!(
+                hex(public.as_bytes()),
+                r["public_key_hex"].as_str().unwrap(),
+                "recipient {i}"
+            );
+            assert_eq!(public.as_bytes().len(), KEM_PUBLIC_KEY_BYTES);
+        }
+        for c in go["cases"].as_array().unwrap() {
+            assert_eq!(unhex(&c["enc_hex"]).len(), KEM_ENCAPSULATION_BYTES);
+        }
+        opens_and_refuses(&go);
+    }
+
+    #[test]
+    fn what_this_crate_seals_for_go_opens_here_too() {
+        let rust: Value =
+            serde_json::from_str(include_str!("../../tests/vectors/hpke/rust-sealed.json"))
+                .unwrap();
+        let go: Value = serde_json::from_str(GO_SEALED).unwrap();
+        assert_eq!(
+            rust["recipients"], go["recipients"],
+            "sealed to Go's recipients"
+        );
+        opens_and_refuses(&rust);
+    }
+
+    /// Seal Go's cases to Go's recipients with this crate's suite, for
+    /// the Go oracle's `check` to open: `cargo test -p matters-sync --lib
+    /// write_rust_sealed_vectors -- --ignored`, then commit the file.
+    #[test]
+    #[ignore = "regenerates tests/vectors/hpke/rust-sealed.json"]
+    fn write_rust_sealed_vectors() {
+        let go: Value = serde_json::from_str(GO_SEALED).unwrap();
+        let mut cases = Vec::new();
+        for c in go["cases"].as_array().unwrap() {
+            let (_, public) = recipient(&go, c["recipient"].as_u64().unwrap() as usize);
+            let (enc, ct) = hpke()
+                .unwrap()
+                .seal(
+                    &HpkePublicKey::from(public.as_bytes()),
+                    &unhex(&c["info_hex"]),
+                    &unhex(&c["aad_hex"]),
+                    &unhex(&c["plaintext_hex"]),
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap();
+            let mut sealed = c.clone();
+            sealed["enc_hex"] = json!(hex(&enc));
+            sealed["ciphertext_hex"] = json!(hex(&ct));
+            cases.push(sealed);
+        }
+        let out = json!({
+            "oracle": "matters-sync (hpke-rs 0.8.0, libcrux provider)",
+            "kem_id": 0x0051, "kdf_id": 0x0002, "aead_id": 0x0002,
+            "recipients": go["recipients"],
+            "cases": cases,
+        });
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/vectors/hpke/rust-sealed.json"
+        );
+        std::fs::write(path, serde_json::to_string_pretty(&out).unwrap() + "\n").unwrap();
+    }
+}
