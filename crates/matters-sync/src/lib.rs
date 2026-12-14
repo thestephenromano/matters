@@ -19,6 +19,8 @@ pub mod store;
 pub mod wire;
 
 #[cfg(test)]
+mod backend_equivalence;
+#[cfg(test)]
 mod mldsa_conformance;
 
 pub use authority::{Authority, DeviceKeys, EpochKey, Route};
