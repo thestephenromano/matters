@@ -287,12 +287,48 @@ jobs:
       - run: go run oracle.go check
         working-directory: crates/matters-sync/tests/vectors/mldsa
 
+  # The cryptographic suite on every target and backend path (#300):
+  # x86_64 and aarch64, each built with libcrux's SIMD backend (AVX2 or
+  # NEON, chosen at run time) and without it (portable only). Every
+  # matters-sync vector test runs on each path (NIST ACVP, Go interop,
+  # golden vectors), and the backend equivalence tests compare each
+  # optimised backend with the portable one byte for byte, failing if the
+  # required backend was not compared. libcrux's build scripts don't
+  # declare their variables, so each path builds in its own target dir.
+  crypto-paths:
+    name: crypto ${{ matrix.arch }} ${{ matrix.path }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04, path: optimized, disable: "", require: avx2 }
+          - { arch: x86_64, runner: ubuntu-24.04, path: portable, disable: LIBCRUX_DISABLE_SIMD256, require: "" }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, path: optimized, disable: "", require: neon }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, path: portable, disable: LIBCRUX_DISABLE_SIMD128, require: "" }
+    env:
+      CARGO_TARGET_DIR: target/crypto-${{ matrix.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: pins
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: ${{ steps.pins.outputs.toolchain }}
+      - name: Every matters-sync test on this path
+        run: |
+          if [ -n "${{ matrix.disable }}" ]; then export "${{ matrix.disable }}=1"; fi
+          if [ -n "${{ matrix.require }}" ]; then export MATTERS_REQUIRE_BACKEND="${{ matrix.require }}"; fi
+          cargo test --locked -p matters-sync
+          cargo test --locked -p matters-sync --lib backend_equivalence -- --nocapture
+
   # The required check: passes only when every job above passed (every
   # leg of a matrix, so both Flatpak architectures).
   result:
     name: clippy and tests
     if: always()
-    needs: [lint, tests, ui, style, coverage, mutants, flatpak, fuzz, relay, image, oracles, hpke-interop]
+    needs: [lint, tests, ui, style, coverage, mutants, flatpak, fuzz, relay, image, oracles, hpke-interop, crypto-paths]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

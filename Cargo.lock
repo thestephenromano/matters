@@ -3006,6 +3006,7 @@ dependencies = [
  "libcrux-hkdf",
  "libcrux-hmac",
  "libcrux-ml-dsa",
+ "libcrux-ml-kem",
  "libcrux-sha2",
  "matters-sync",
  "minicbor",
