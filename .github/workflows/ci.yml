@@ -266,12 +266,14 @@ jobs:
       - run: python -I crates/matters-sync/tests/vectors/record-contract/generate.py --check
       - run: python -I crates/matters-sync/tests/vectors/key-distribution/generate.py --check
 
-  # Interoperability of the envelope suite with an independent HPKE (#300):
-  # Go's standard crypto/hpke re-derives the recipients' keys and opens
-  # both the ciphertexts it sealed and those matters-sync sealed, and
-  # refuses each tampered one. matters-sync's own tests open Go's.
+  # Interoperability with independent implementations (#300), Go's standard
+  # library: crypto/hpke re-derives the envelope recipients' keys and opens
+  # both the ciphertexts it sealed and those matters-sync sealed;
+  # crypto/mldsa re-derives the signers' keys, re-signs its own vectors byte
+  # for byte and verifies matters-sync's signatures under every context.
+  # Both refuse each tampered case. matters-sync's own tests check Go's.
   hpke-interop:
-    name: independent HPKE interop (Go)
+    name: independent HPKE and ML-DSA interop (Go)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -282,6 +284,8 @@ jobs:
           cache: false
       - run: go run oracle.go check
         working-directory: crates/matters-sync/tests/vectors/hpke
+      - run: go run oracle.go check
+        working-directory: crates/matters-sync/tests/vectors/mldsa
 
   # The required check: passes only when every job above passed (every
   # leg of a matrix, so both Flatpak architectures).

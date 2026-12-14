@@ -18,6 +18,9 @@ pub mod record;
 pub mod store;
 pub mod wire;
 
+#[cfg(test)]
+mod mldsa_conformance;
+
 pub use authority::{Authority, DeviceKeys, EpochKey, Route};
 pub use record::{
     generate_signing_key, record_hash, seal, verify, ContentKey, Error, SigningKey,
