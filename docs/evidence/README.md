@@ -23,3 +23,5 @@ After approval, the [standalone evaluation harness](../../experiments/sync-proto
 ## FIPS 203 and FIPS 204 errata
 
 The [2026-12-09 errata record](fips-203-204-errata-2026-12-09.md) sets every potential update NIST lists for FIPS 203 and FIPS 204 against libcrux-ml-kem and libcrux-ml-dsa 0.0.11, with the SHA-256 of each NIST spreadsheet as retrieved (#300). All are editorial except the minimum signing-loop limit in FIPS 204 Table 3, which rose from 814 to 821. libcrux-ml-dsa caps the loop at 814. The record states that deviation, bounds it at about 2^-347 per ML-DSA-87 signature, and gives its disposition.
+
+The [2026-12-09 review evidence](crypto-review-2026-12-09/manifest.json) includes the original NIST [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) and [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) errata workbooks and their JSON extracts. The archived workbooks match the SHA-256 hashes of the files linked from those publication pages. NIST is the source of both workbooks. Its [CSRC redistribution notice](https://csrc.nist.gov/disclaimer) permits copying this material, which carries no copyright marking.
