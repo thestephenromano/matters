@@ -1,0 +1,1 @@
+Linux betelgeuse 7.3.7-200.fc44.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Nov 30 22:44:49 UTC 2026 x86_64 GNU/Linux

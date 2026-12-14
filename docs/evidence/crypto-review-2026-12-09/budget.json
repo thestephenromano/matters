@@ -1,0 +1,10 @@
+{
+  "N": 4294967296,
+  "conservative_L_blocks": 65568,
+  "gcm_statistical_term": 2.7133185748350065e-20,
+  "gcm_log2": -64.99850345117721,
+  "record_id_collision_upper_bound": 7.965459553807658e-59,
+  "record_id_collision_log2": -193.00000000033592,
+  "relay_lifetime_condition": "(L+2)*(S+2*N) <= 2^79",
+  "source": "draft-irtf-cfrg-aead-limits-13 section 6.2.1 with q=1 per independent key; conditional, excludes computational advantages"
+}

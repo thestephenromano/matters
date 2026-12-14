@@ -1,0 +1,72 @@
+   Compiling matters-sync v0.1.0 (/home/stephen/Development/matters/crates/matters-sync)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running tests/issue45_crypto_openssl.rs (target/debug/build/matters-sync/14e2d991f9dc6d0e/out/issue45_crypto_openssl-14e2d991f9dc6d0e)
+
+running 1 test
+expected rejection or error: 8025C58F277F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80650F27A67F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80F52129777F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+matters-sync/v0/data: both directions, wrong context, message, signature and key rejected
+expected rejection or error: 8035CA7EA17F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 8095975BB97F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80B51718C37F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+matters-sync/v0/snapshot: both directions, wrong context, message, signature and key rejected
+expected rejection or error: 80A5299B017F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80F5E664127F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80150456A47F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+matters-sync/v0/genesis: both directions, wrong context, message, signature and key rejected
+expected rejection or error: 8005CECD767F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 8055C61FA77F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 8015CF9FB57F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+matters-sync/v0/membership: both directions, wrong context, message, signature and key rejected
+expected rejection or error: 80D55D3E497F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80555724227F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80254152597F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+matters-sync/v0/writer_start: both directions, wrong context, message, signature and key rejected
+expected rejection or error: 8085076BD07F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 8075AE4D927F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 8065FD630D7F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+matters-sync/v0/key_envelope: both directions, wrong context, message, signature and key rejected
+expected rejection or error: 80357065EF7F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 8005F7147D7F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80B55865247F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+matters-sync/v0/writer_handoff: both directions, wrong context, message, signature and key rejected
+expected rejection or error: 80A50B4E477F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80F53B05567F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 8055DC14947F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+matters-sync/v0/writer_handoff: both directions, wrong context, message, signature and key rejected
+expected rejection or error: 80F5AD99CF7F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 80957060277F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+expected rejection or error: 8045EEEE5F7F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:crypto/evp/m_sigver.c:795:ML-DSA-87 digest_verify:
+
+relay-session: both directions; wrong context, message, signature and challenge rejected
+test production_transcripts_interoperate_with_openssl_mldsa87 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+

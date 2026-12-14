@@ -1,0 +1,110 @@
+{
+  "review_date_local": "2026-12-09",
+  "recorded_utc": "2026-12-10T01:01:46.863487+00:00",
+  "source_revision": "d1de0dbed469f3daea8a73bcd6ec5d115cb25237",
+  "working_tree_changes": "local review/evidence/docs and deny.toml; temporary integration probes removed after testing",
+  "source_sha256": {
+    "Cargo.lock": "6e02bdf88a8d1824521cef44b0ff10612a9140cd959702e23acd536087fa3ffb",
+    "crates/matters-sync/Cargo.toml": "3df1f4a8e8218923c2598f3f24f07bb801d5fb3b3827c945b2f5a16279b14ab4",
+    "crates/matters-sync/src/lib.rs": "f08870b541661332b455b8dc523738e06b1fb5faef0cea413f934b5487d2956e",
+    "crates/matters-sync/src/checkpoint.rs": "d2f2145c416ac047c48beda75e8c8d5004066f9b0452335aa5ac46d472494e11",
+    "crates/matters-sync/src/authority.rs": "4b635019e1792681eae27af41ab90406f5a48fe2655f593ca1c0bb2e7a3aa18b",
+    "crates/matters-sync/src/control_signature.rs": "d7729850ccd14f04a23872edf7e049e71486f3bf8992d9352ae2c30295daf83c",
+    "crates/matters-sync/src/fuzzing.rs": "bf02c5edc25912f8797b063c80a8b1281caa7809f4cbafb4cac1b1e123ef8296",
+    "crates/matters-sync/src/record.rs": "3ba9182b07e4f32ce083cfb616056b541228c09e30db6774623e079e56791b6e",
+    "crates/matters-sync/src/store.rs": "60a0b0c2b81d91e6b77a3e8700078532ed6cd8476f979ac3c465a02ead16834a",
+    "crates/matters-sync/src/wire.rs": "06ec6aa42c27802e7798e4dda4341b91eb4ba2112138ff3cc5f2d8a16fedbb84",
+    "crates/matters-sync/src/authority/envelope.rs": "edf6ada7053ab4e18a976bfee24bc9cb39aa6406318369fdc7147abaa32faf78",
+    "crates/matters-sync/src/authority/enrollment.rs": "0983a7b500868dae8200be8ec9ddffc5fd106af222514e5b54f21ef8d843acc1",
+    "crates/matters-sync/src/authority/identity.rs": "fe4a9dda514c7b93b99f509eb9e5762cc40eee2380d736282affcd656d89e2aa",
+    "crates/matters-sync/src/authority/message.rs": "ef3164cb31346d98ea18f54dd42fceedda64c1e27c74a4ff56a668aae2065315",
+    "crates/matters-sync/src/authority/recovery.rs": "af99aed75bddcaeb141afc0aec5930bd6493310a9f31ec95c906ac51f8dc1b1f",
+    "crates/matters-sync/src/authority/session.rs": "ab46516121a63f3150d2c7ed34ff81004adf70f7d865b984c29b3077ffb7aab5",
+    "crates/matters-core/src/storage/sealing.rs": "1512541a0b9b42eaf9079a3a10ded8bd69986b5a0c8e4a21be8a99eb02ae6127",
+    "crates/matters-core/src/storage/enrollment.rs": "e95d5743173ef37b461fb599316d12929b84969142fe00461fcf5a98fb4b77dc",
+    "crates/matters-core/src/storage/membership.rs": "3c79375c63f30fc9c9cbda2f8169bae6e074e9033994c6bd92360961f6fd040c",
+    "crates/matters-core/src/storage/receive.rs": "f5ce5bb76ec1120dae0beb5eb4f3c73a659b8f0c2c1576d1842cc20181392cdb",
+    "crates/matters-core/src/storage/checkpoint.rs": "a05d08eb35936f090935d4b1f165786a68276cf0660bebd3ed464dc8e3535c9a",
+    "crates/matters-core/src/storage/sync_store.rs": "f4a2d00271dbad9aba3831f8fb307758ab7c76f8dbce4059ca8a072d17ae96f8",
+    "crates/matters-relay/src/server.rs": "b5d1551fb7f8296da8ce8684cc4b783f9bd63af8a026ca4127fe79598ded5b5b"
+  },
+  "examined_provider_source_sha256": {
+    "libcrux-ml-dsa-0.0.11/src/constants.rs": "cff1f673cba9530777a6ec107ea14b1983415e05bdb9f273215da169f1aa3de2",
+    "libcrux-ml-dsa-0.0.11/src/ml_dsa_generic.rs": "74f268079df8a4a357b9f5299aa643da2f667c91a497386c136d021bcdf13d3f",
+    "libcrux-ml-dsa-0.0.11/src/simd/portable/arithmetic.rs": "5264200ca84fc59138cef5712a9e401060a3a19e377c557dee798b4533ec462b",
+    "libcrux-ml-kem-0.0.11/src/ntt.rs": "75652ea6c0d5ea580ebfb62b2e06442fb0ac1547333112a7515157e3fb6befcb",
+    "hpke-rs-libcrux-0.8.0/src/lib.rs": "36afc5f303519a02cdbc3b7de43fe02b64693b8536ee9eeda5588b3d50e4a589"
+  },
+  "commands": [
+    {
+      "command": "cargo test --locked -p matters-sync -p matters-core --lib --tests",
+      "exit_code": 0,
+      "log": "core-sync-tests.log"
+    },
+    {
+      "command": "cargo test --locked -p matters-sync --test issue45_crypto_openssl -- --nocapture",
+      "exit_code": 0,
+      "log": "openssl-interop.log"
+    },
+    {
+      "command": "docker run --rm --network=none -v \"$PWD/crates/matters-sync/tests/vectors:/v:ro\" -w /v/hpke golang:1.27.5 go run oracle.go check",
+      "exit_code": 0,
+      "log": "go-hpke-interop.log"
+    },
+    {
+      "command": "cargo test --locked -p matters-relay --test issue45_preface -- --nocapture",
+      "exit_code": 0,
+      "log": "relay-repro.log"
+    },
+    {
+      "command": "cargo test --locked -p matters-relay --lib server::tests -- --nocapture",
+      "exit_code": 0,
+      "log": "relay-opening.log"
+    },
+    {
+      "command": "bash ci/deny.sh",
+      "exit_code": 0,
+      "log": "deny.log"
+    }
+  ],
+  "references": {
+    "dual_prf": {
+      "url": "https://par.nsf.gov/servlets/purl/10493803",
+      "version": "March 3, 2024 full version",
+      "sha256": "24c283ccce6c2fe24f1ab68a399106f7063d1bbb345a0c8ef7ce9d62b6c7473b"
+    },
+    "fips203_errata": "https://csrc.nist.gov/files/pubs/fips/203/final/docs/fips-203-potential-updates.xlsx?download=1",
+    "fips204_errata": "https://csrc.nist.gov/files/pubs/fips/204/final/docs/fips-204-potential-updates.xlsx?download=1",
+    "aead_limits": "https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-aead-limits-13",
+    "hpke": "https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq-05"
+  },
+  "evidence_sha256": {
+    "budget.json": "d5562c393394f5b907c5c47326a4d68b5b649068c83b643bd90197417162a86e",
+    "ci-runs.json": "58cd2da7395a7b6e36a36d76ec467c034370727d0923e509c75807e318ffe685",
+    "core-sync-tests.log": "20e169a6ecd75a248043b2585645592d60e0ab401c83f97e3792ef8847aec8a6",
+    "crypto-features.txt": "3118671a2a0c964c9d390f9a00181dd26a1fd5e70f8349c606a66eed14476fec",
+    "deny.log": "531e1bc29e68692f667f1e10fd7daf28d4e40f2e32887fd2600d731134e50ec3",
+    "fips203-errata.json": "029bc676b4ab4f29a88236e6352a92dc8edb12071cb74dc79e73dd896e29a11e",
+    "fips203-errata.xlsx": "edf899c89762449f43d7713883caeefc2e4ae9ae98d5a76b339547db22cb3ac7",
+    "fips204-errata.json": "7f1d1956fdacc589c88f1fd2c64e70964710230b58b8e5aed78e612f1606c369",
+    "fips204-errata.xlsx": "5bc93ce63bc647e6d1d456cb2d3a171426c15aca4a7a0e0edd40d08b7a34c793",
+    "go-hpke-interop.log": "46d54bc2f11dc03acecd014b23048dd566cea6ba507c064368b26e5ec46367c5",
+    "go-image.json": "c5d703fb1fa7e43de7f741645157d4938f564dc79c37dde37847bf83ebcbba70",
+    "host.txt": "33403b66411d7441f6986d540f5ad3ba7de1d67f5b7544cc8ead13951b0b950d",
+    "mldsa-features.txt": "71510dae66732834499835db54ec539339b7fce509383f77679a5c4aaf82707e",
+    "openssl-interop.log": "6d9ca0af2844b1b03a7b40ec90b499852ae842c07d03d252b006e9ca088bb765",
+    "openssl.txt": "7cec7ac85964859cc87c4590fc6f5127a08cc361e792af9e0183ad76f93566f3",
+    "relay-opening.log": "507bbb8c4756325ae2488c7ad259d37f1a888ce762b71b8556a70c56c0bf4749",
+    "relay-repro.log": "55731206f0bb5d3d09cc1443175d6b11c2862f733f65f96a711701d4be175af5",
+    "rustc.txt": "be69adad9137eaa0bdac1dd07e2fe286b1831fc8bad193ea27806ca0c7c8e7c6"
+  },
+  "not_executed": [
+    "aarch64 or explicit all-provider-path campaign",
+    "timing or side-channel analysis",
+    "primitive formal-proof replay",
+    "full weekly fuzz and 48-schedule convergence suite",
+    "deployment/artifact/rollback rehearsal"
+  ],
+  "production_cryptographic_source_modified": false,
+  "cleanup": "Temporary integration tests, OpenSSL scratch/private key, review scratch directory and newly downloaded Go Docker image removed; shared main-repository build output retained."
+}

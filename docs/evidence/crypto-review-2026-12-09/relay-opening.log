@@ -1,0 +1,12 @@
+   Compiling matters-relay v0.1.0 (/home/stephen/Development/matters/crates/matters-relay)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.99s
+     Running unittests src/lib.rs (target/debug/build/matters-relay/589d33904f0aaa2d/out/matters_relay-589d33904f0aaa2d)
+
+running 4 tests
+test server::tests::http1_and_http2_requests_are_served ... ok
+test server::tests::a_connection_stuck_before_its_protocol_does_not_hold_up_shutdown ... ok
+test server::tests::a_websocket_idle_past_the_header_deadline_stays_open ... ok
+test server::tests::a_peer_that_does_not_say_which_protocol_in_time_is_dropped ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 5.30s
+
